@@ -2,42 +2,218 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Florence · 老桥与领主广场 — 佛罗伦萨折纸实景漫游</title>
 <link rel="icon" href="data:,">
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #dfd3ba; font-family: "Iowan Old Style", Georgia, "Songti SC", serif; }
-  canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
-  .badge {
-    position: fixed; left: 18px; top: 16px; z-index: 6; pointer-events: none;
-    background: rgba(250, 245, 234, 0.92); border: 1px solid rgba(122, 88, 56, 0.35);
-    border-radius: 9px; padding: 10px 14px; color: #342113;
-    box-shadow: 0 3px 12px rgba(52, 33, 19, 0.14); max-width: 300px;
+  :root {
+    --paper: rgba(250, 245, 234, 0.92);
+    --paper-hover: #f2e6cf;
+    --ink: #342113;
+    --ink-soft: #634933;
+    --border: rgba(118, 84, 52, 0.34);
+    --accent: #9c4730;
+    --accent-dark: #7c3521;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
   }
-  .badge .sub { font: 600 10px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .1em; text-transform: uppercase; color: #9c4730; }
-  .badge h1 { margin: 3px 0 4px; font: 700 18px/1.18 Georgia, "Songti SC", serif; letter-spacing: -0.01em; }
-  .badge p { margin: 0; font-size: 12px; line-height: 1.45; color: #59412c; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none;
+    background: #dfd3ba; font-family: "Iowan Old Style", Georgia, "Songti SC", serif;
+    -webkit-user-select: none; user-select: none;
+  }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+
+  /* Left vertical stack: guarantees badge and character picker NEVER overlap at any screen width */
+  .left-stack {
+    position: fixed; left: calc(16px + var(--safe-left)); top: calc(14px + var(--safe-top));
+    z-index: 7; display: flex; flex-direction: column; align-items: flex-start; gap: 10px;
+    pointer-events: none;
+  }
+
+  /* Top-left title badge */
+  .badge {
+    pointer-events: none;
+    background: var(--paper); border: 1px solid var(--border);
+    border-radius: 10px; padding: 10px 14px; color: var(--ink);
+    box-shadow: 0 3px 12px rgba(52, 33, 19, 0.14); max-width: 296px;
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  }
+  .badge .sub { font: 600 10px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); }
+  .badge h1 { margin: 3px 0 4px; font: 700 17px/1.18 Georgia, "Songti SC", serif; letter-spacing: -0.01em; }
+  .badge p { margin: 0; font-size: 12px; line-height: 1.42; color: var(--ink-soft); }
+
+  /* Top-right scene controls */
   .controls {
-    position: fixed; right: 18px; top: 16px; z-index: 6; display: flex; gap: 7px; flex-wrap: wrap; justify-content: flex-end; max-width: 440px;
+    position: fixed; right: calc(16px + var(--safe-right)); top: calc(14px + var(--safe-top));
+    z-index: 7; display: flex; gap: 7px; flex-wrap: wrap; justify-content: flex-end; max-width: 440px;
   }
   .btn {
-    appearance: none; border: 1px solid rgba(110, 78, 48, 0.38); border-radius: 7px;
-    background: rgba(250, 245, 234, 0.93); color: #342113; padding: 7px 11px;
+    appearance: none; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--paper); color: var(--ink); padding: 7px 11px;
     font: 600 12px/1.2 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
-    cursor: pointer; box-shadow: 0 2px 6px rgba(52, 33, 19, 0.1); transition: background .15s;
+    cursor: pointer; box-shadow: 0 2px 6px rgba(52, 33, 19, 0.1);
+    transition: background .15s, transform .1s;
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
   }
-  .btn:hover { background: #f2e6cf; }
-  .btn.active { background: #9c4730; color: #fff8ea; border-color: #7c3521; }
+  .btn:hover { background: var(--paper-hover); }
+  .btn:active { transform: scale(0.96); }
+  .btn.active { background: var(--accent); color: #fff8ea; border-color: var(--accent-dark); }
+
+  /* Left-side Character Picker Dock */
+  .char-dock {
+    pointer-events: auto; display: flex; flex-direction: column; gap: 6px;
+    background: var(--paper); border: 1px solid var(--border);
+    border-radius: 12px; padding: 9px 9px 10px; width: 164px;
+    box-shadow: 0 4px 16px rgba(52, 33, 19, 0.14);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    transition: width .2s ease, padding .2s ease;
+  }
+  .char-dock-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 0 3px 3px; border-bottom: 1px dashed rgba(118, 84, 52, 0.24);
+  }
+  .char-dock-title {
+    font: 700 11px/1.2 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    letter-spacing: .06em; color: var(--ink-soft);
+  }
+  .char-toggle {
+    appearance: none; border: none; background: transparent; color: var(--ink-soft);
+    font-size: 13px; line-height: 1; padding: 2px 4px; cursor: pointer; border-radius: 4px;
+  }
+  .char-toggle:hover { background: rgba(118, 84, 52, 0.12); }
+  .char-list { display: flex; flex-direction: column; gap: 5px; }
+  .char-item {
+    appearance: none; border: 1px solid rgba(118, 84, 52, 0.22); border-radius: 9px;
+    background: rgba(255, 252, 245, 0.72); color: var(--ink);
+    padding: 6px 7px; display: flex; align-items: center; gap: 8px;
+    cursor: pointer; text-align: left; width: 100%;
+    transition: background .15s, border-color .15s, transform .1s, box-shadow .15s;
+  }
+  .char-item:hover { background: var(--paper-hover); }
+  .char-item:active { transform: scale(0.97); }
+  .char-item.active {
+    background: #fff9ee; border-color: var(--accent);
+    box-shadow: 0 0 0 1.5px var(--accent), 0 2px 8px rgba(156, 71, 48, 0.18);
+  }
+  .char-avatar {
+    width: 30px; height: 30px; border-radius: 7px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(226, 214, 190, 0.55); border: 1px solid rgba(118, 84, 52, 0.2);
+  }
+  .char-meta { min-width: 0; flex: 1; }
+  .char-name {
+    font: 700 12px/1.2 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .char-sub {
+    font: 500 10px/1.2 Georgia, serif; font-style: italic;
+    color: var(--ink-soft); margin-top: 1px;
+  }
+  .char-dock.collapsed { width: 52px; padding: 7px 6px; }
+  .char-dock.collapsed .char-dock-title,
+  .char-dock.collapsed .char-meta { display: none; }
+  .char-dock.collapsed .char-dock-head { justify-content: center; padding-bottom: 4px; }
+  .char-dock.collapsed .char-item { padding: 4px; justify-content: center; }
+
+  /* Bottom-left Virtual Joystick for Touch (Phone & iPad) */
+  .joy-wrap {
+    position: fixed; left: calc(20px + var(--safe-left)); bottom: calc(26px + var(--safe-bottom));
+    z-index: 8; width: 122px; height: 122px; touch-action: none;
+    display: none; align-items: center; justify-content: center;
+  }
+  .joy-wrap.visible { display: flex; }
+  .joy-base {
+    position: relative; width: 112px; height: 112px; border-radius: 50%;
+    background: radial-gradient(circle at 38% 34%, rgba(252, 247, 236, 0.86), rgba(228, 214, 188, 0.72));
+    border: 1.5px solid rgba(118, 84, 52, 0.45);
+    box-shadow: 0 5px 18px rgba(52, 33, 19, 0.2), inset 0 1px 4px rgba(255, 252, 244, 0.8);
+    backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .joy-base::before {
+    content: ""; position: absolute; inset: 12px; border-radius: 50%;
+    border: 1px dashed rgba(118, 84, 52, 0.28); pointer-events: none;
+  }
+  .joy-dot {
+    position: absolute; width: 5px; height: 5px; border-radius: 50%;
+    background: rgba(118, 84, 52, 0.36); pointer-events: none;
+  }
+  .joy-dot.n { top: 8px; left: 50%; transform: translateX(-50%); }
+  .joy-dot.s { bottom: 8px; left: 50%; transform: translateX(-50%); }
+  .joy-dot.w { left: 8px; top: 50%; transform: translateY(-50%); }
+  .joy-dot.e { right: 8px; top: 50%; transform: translateY(-50%); }
+  .joy-knob {
+    width: 48px; height: 48px; border-radius: 50%; pointer-events: none;
+    background: radial-gradient(circle at 35% 30%, #c46044, #9c4730 70%, #7d3420);
+    border: 2px solid #f9f2e3;
+    box-shadow: 0 4px 10px rgba(52, 33, 19, 0.34);
+    transform: translate3d(0, 0, 0);
+    transition: transform 0.08s ease-out;
+  }
+  .joy-wrap.dragging .joy-knob { transition: none; }
+
+  /* Bottom hint pill */
   .hint {
-    position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 6;
-    background: rgba(48, 30, 17, 0.78); color: #fff6e4; border-radius: 999px;
+    position: fixed; left: 50%; bottom: calc(16px + var(--safe-bottom)); transform: translateX(-50%);
+    z-index: 6; background: rgba(48, 30, 17, 0.78); color: #fff6e4; border-radius: 999px;
     padding: 7px 16px; font: 12.5px/1.3 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
     letter-spacing: .02em; pointer-events: none; white-space: nowrap;
+    transition: opacity .35s ease;
   }
+  .hint.fade { opacity: 0.38; }
+
+  /* iPad / Tablet layout */
+  @media (max-width: 1024px) {
+    .joy-wrap { display: flex; }
+    .badge { max-width: 264px; padding: 9px 12px; }
+    .char-dock { width: 152px; }
+  }
+
+  /* Mobile phone layout */
   @media (max-width: 680px) {
-    .badge { max-width: 205px; padding: 8px 10px; }
-    .badge h1 { font-size: 15px; }
-    .hint { font-size: 11px; padding: 6px 12px; max-width: 92vw; overflow: hidden; text-overflow: ellipsis; }
+    .left-stack {
+      left: calc(10px + var(--safe-left)); top: calc(10px + var(--safe-top));
+      gap: 8px;
+    }
+    .badge {
+      max-width: calc(54vw - 12px); padding: 7px 9px; border-radius: 8px;
+    }
+    .badge .sub { font-size: 8.5px; letter-spacing: .06em; }
+    .badge h1 { font-size: 13.5px; margin: 2px 0; }
+    .badge p { font-size: 10.5px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+    .controls {
+      right: calc(10px + var(--safe-right)); top: calc(10px + var(--safe-top));
+      gap: 5px; max-width: calc(46vw - 6px);
+    }
+    .btn { padding: 6px 8px; font-size: 11px; border-radius: 7px; }
+
+    .char-dock {
+      width: 52px; padding: 7px 6px;
+    }
+    .char-dock:not(.expanded) .char-dock-title,
+    .char-dock:not(.expanded) .char-meta { display: none; }
+    .char-dock:not(.expanded) .char-dock-head { justify-content: center; padding-bottom: 4px; }
+    .char-dock:not(.expanded) .char-item { padding: 4px; justify-content: center; }
+    .char-dock.expanded { width: 156px; padding: 9px 9px 10px; }
+
+    .joy-wrap {
+      left: calc(14px + var(--safe-left)); bottom: calc(44px + var(--safe-bottom));
+      width: 114px; height: 114px;
+    }
+    .joy-base { width: 104px; height: 104px; }
+    .joy-knob { width: 44px; height: 44px; }
+
+    .hint {
+      font-size: 10.5px; padding: 5px 11px; max-width: 92vw;
+      bottom: calc(10px + var(--safe-bottom)); overflow: hidden; text-overflow: ellipsis;
+    }
   }
 </style>
 <script type="importmap">
@@ -50,18 +226,38 @@
 </script>
 </head>
 <body>
-<div class="badge" id="badge">
-  <div class="sub">Firenze · OpenStreetMap × Papercraft</div>
-  <h1>佛罗伦萨 · 老桥与领主广场</h1>
-  <p id="spotLabel">奥尔特拉诺南岸 · 曼内利塔与老桥南口</p>
+<div class="left-stack">
+  <div class="badge" id="badge">
+    <div class="sub">Firenze · OpenStreetMap × Papercraft</div>
+    <h1>佛罗伦萨 · 老桥与领主广场</h1>
+    <p id="spotLabel">奥尔特拉诺南岸 · 按方向键或摇杆行走，前方建筑将从纸面翻起</p>
+  </div>
+
+  <aside class="char-dock" id="charPicker" aria-label="选择人物形象">
+    <div class="char-dock-head">
+      <span class="char-dock-title">人物形象</span>
+      <button class="char-toggle" id="charToggle" title="展开/收起角色栏" aria-label="展开或收起角色栏">⇄</button>
+    </div>
+    <div class="char-list" id="charList"></div>
+  </aside>
 </div>
+
 <div class="controls" id="controls">
   <button class="btn" id="goBridge" title="传送至老桥南端起点">前往老桥</button>
   <button class="btn" id="goSignoria" title="传送至领主广场（旧宫、佣兵凉廊、海神喷泉）">前往领主广场</button>
   <button class="btn active" id="modeFold" title="前方水波自然展开，身后折回建筑蓝图">身后折回</button>
   <button class="btn" id="modeFull" title="展开当前区域全部建筑">全展开预览</button>
 </div>
+
+<div class="joy-wrap" id="joyPad" aria-label="虚拟方向摇杆">
+  <div class="joy-base" id="joyBase">
+    <span class="joy-dot n"></span><span class="joy-dot s"></span>
+    <span class="joy-dot w"></span><span class="joy-dot e"></span>
+    <div class="joy-knob" id="joyKnob"></div>
+  </div>
+</div>
+
 <div class="hint" id="hint">方向键 (↑↓←→) 沿街道行走（转身转向，不穿建筑）· WASD 360°旋转视角与俯仰 · 滚轮缩放</div>
-<script type="module" src="./scene.js?v=14"></script>
+<script type="module" src="./scene.js?v=15"></script>
 </body>
 </html>
