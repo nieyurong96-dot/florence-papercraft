@@ -13,7 +13,7 @@ import {
   PAL, createMaterialPool, buildOrigamiHouse, createTreeLibrary,
   buildTravelerDoll, buildPonteVecchio, buildPalazzoVecchio,
   buildLoggiaDeiLanzi, buildNeptuneFountain, buildStreetSign,
-} from './florence-kit.js?v=12';
+} from './florence-kit.js?v=14';
 
 const DATA = await fetch('./data/florence-scene.json?v=10').then((r) => r.json());
 const S = 0.45; // 1 real metre -> 0.45 world units (480m -> 216 units)
