@@ -12,8 +12,8 @@ import { createHarness, MOODS } from './harness.js?v=15';
 import {
   PAL, CHARACTER_ROSTER, createMaterialPool, buildOrigamiHouse, createTreeLibrary,
   buildCharacterDoll, buildPonteVecchio, buildPalazzoVecchio,
-  buildLoggiaDeiLanzi, buildNeptuneFountain, buildStreetSign,
-} from './florence-kit.js?v=16';
+  buildLoggiaDeiLanzi, buildNeptuneFountain, buildCosimoStatue, buildStreetSign,
+} from './florence-kit.js?v=19';
 
 const DATA = await fetch('./data/florence-scene.json?v=10').then((r) => r.json());
 const S = 0.45; // 1 real metre -> 0.45 world units (480m -> 216 units)
@@ -397,9 +397,17 @@ const pool = createMaterialPool(H);
   const nfX = 41.0, nfZ = -36.0;
   const neptuneNode = buildNeptuneFountain({ paper: H.paper, seed: 980 });
   const hNeptune = H.popup(null, null, {
-    node: neptuneNode, height: 4.0, x: nfX, z: nfZ, yaw: -0.3, self: true, solid: 2.8,
+    node: neptuneNode, height: 4.5, x: nfX, z: nfZ, yaw: -0.3, self: true, solid: 3.1,
   });
   revealItems.push({ h: hNeptune, x: nfX, z: nfZ, isBridgeDeck: false, target: 0, flipT: -9, jit: -0.02 });
+
+  // Equestrian Statue of Cosimo I de' Medici — exact OSM POI coordinate (46.97, -47.87)
+  const cosX = 46.97, cosZ = -47.87;
+  const cosimoNode = buildCosimoStatue({ paper: H.paper, seed: 995 });
+  const hCosimo = H.popup(null, null, {
+    node: cosimoNode, height: 4.0, x: cosX, z: cosZ, yaw: -0.35, self: true, solid: 1.35,
+  });
+  revealItems.push({ h: hCosimo, x: cosX, z: cosZ, isBridgeDeck: false, target: 0, flipT: -9, jit: 0.01 });
 }
 
 // ---- 5. Surrounding Florence Buildings (Exact Blueprint-Inscribed Pop-Up Houses!) ---------------------
