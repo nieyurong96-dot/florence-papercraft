@@ -482,7 +482,7 @@ export function buildPalazzoVecchio({ paper, w = 22, d = 16, seed = 900 }) {
     for (const tp of tWalls) tp.rotation.x = -(1 - eTower) * 0.85;
     capGrp.scale.setScalar(Math.max(0.01, sm5(0.75, 1.0, p)));
   };
-  g.userData.follow(1);
+  g.userData.follow(0);
   return g;
 }
 
@@ -549,7 +549,7 @@ export function buildLoggiaDeiLanzi({ paper, w = 16.8, d = 6.0, h = 6.2, seed = 
     roofLid.position.y = h * sy;
     roofLid.rotation.x = -(Math.PI / 2) * eR;
   };
-  g.userData.follow(1);
+  g.userData.follow(0);
   return g;
 }
 
@@ -603,7 +603,7 @@ export function buildNeptuneFountain({ paper, seed = 980 }) {
     statGrp.scale.y = 0.05 + 0.95 * eS;
     statGrp.rotation.x = -(1 - eS) * 0.9;
   };
-  g.userData.follow(1);
+  g.userData.follow(0);
   return g;
 }
 
@@ -673,7 +673,7 @@ export function buildStreetSign({ paper, name, seed = 1 }) {
     g.scale.y = 0.05 + 0.95 * e;
     g.rotation.x = -(1 - e) * 0.7 + over * 0.05;
   };
-  g.userData.follow(1);
+  g.userData.follow(0);
   return g;
 }
 
@@ -733,19 +733,81 @@ export function createTreeLibrary(H) {
   };
 }
 
-// ---- 3D Florentine Traveler Paper Doll ----------------------------------------------------------------
-export function buildTravelerDoll(H) {
+// ---- 3D Florentine Character Roster & Paper Doll Builder ----------------------------------------------
+export const CHARACTER_ROSTER = [
+  {
+    id: 'traveler',
+    name: '佛罗伦萨旅人',
+    shortName: '旅人',
+    italian: 'Viaggiatore',
+    accent: '#b44834',
+    accent2: '#f2d68a',
+    desc: '赤陶披风 · 羽饰贝雷帽与地图卷轴',
+  },
+  {
+    id: 'painter',
+    name: '文艺复兴画师',
+    shortName: '画师',
+    italian: 'Pittore',
+    accent: '#2f5d8c',
+    accent2: '#d9a441',
+    desc: '群青画衫 · 赭黄画家帽与调色盘',
+  },
+  {
+    id: 'lady',
+    name: '美第奇淑女',
+    shortName: '淑女',
+    italian: 'Dama',
+    accent: '#2e6b54',
+    accent2: '#f2d894',
+    desc: '翡绿宫廷裙 · 珍珠发冠与花篮折扇',
+  },
+  {
+    id: 'poet',
+    name: '但丁诗人',
+    shortName: '诗人',
+    italian: 'Poeta',
+    accent: '#8f2424',
+    accent2: '#c5a044',
+    desc: '绯红长袍 · 桂冠兜帽与《神曲》诗集',
+  },
+];
+
+export function buildCharacterDoll(H, id = 'traveler') {
   const g = new THREE.Group();
   const D = P2.draw2;
   const T = 0.075, GAP = 0.055, SIDE = 0.015, PROFILE = Math.PI / 2;
-  const skin = '#f2caa8', hair = '#4a3121', hat = '#8d3b2b', coat = '#b44834', coatSide = '#963b2b';
-  const collar = '#f6ecd6', pants = '#3d454c', boot = '#3d2618', satchel = '#8a5832', scroll = '#f4e6c4';
+
+  const PRESETS = {
+    traveler: {
+      skin: '#f2caa8', hair: '#4a3121', hat: '#8d3b2b', coat: '#b44834', coatSide: '#963b2b',
+      collar: '#f6ecd6', belt: '#e5be68', pants: '#3d454c', boot: '#3d2618',
+      bag: '#8a5832', seedOff: 0,
+    },
+    painter: {
+      skin: '#f4cfb0', hair: '#694328', hat: '#c98e32', coat: '#2f5d8c', coatSide: '#244a70',
+      collar: '#f5e7c6', belt: '#c96242', pants: '#4a433c', boot: '#4d321e',
+      bag: '#b5844c', seedOff: 100,
+    },
+    lady: {
+      skin: '#f7d6bc', hair: '#5c3620', hat: '#e6c26b', coat: '#2e6b54', coatSide: '#235442',
+      collar: '#fbf2dc', belt: '#e8c468', pants: '#275946', boot: '#6e472d',
+      bag: '#c79b5b', seedOff: 200,
+    },
+    poet: {
+      skin: '#f0c6a2', hair: '#3b281c', hat: '#8f2424', coat: '#9c2929', coatSide: '#7d1f1f',
+      collar: '#f3e7ce', belt: '#c9a145', pants: '#6e1f1f', boot: '#362116',
+      bag: '#5e231c', seedOff: 300,
+    },
+  };
+  const cfg = PRESETS[id] || PRESETS.traveler;
+  const S0 = cfg.seedOff;
 
   const ext = (piece) => P2.bbox(piece[0]);
   const behind = (piece, z) => z - T / 2 - GAP - ext(piece).x1;
   const card = (piece, seed, { x = 0, y = 0, z = 0, ry = 0, parent = g, name = 'part' } = {}) => {
     const m = makeCard(piece[0], {
-      paint: piece[1], paper: H.paper, seed, thickness: T, edgeWidth: 0.05,
+      paint: piece[1], paper: H.paper, seed: S0 + seed, thickness: T, edgeWidth: 0.05,
       back: 'mirror', contact: null, pxPerUnit: 56,
     });
     m.name = name; m.position.set(x, y, z); m.rotation.y = ry;
@@ -753,15 +815,19 @@ export function buildTravelerDoll(H) {
     return m;
   };
 
+  // Legs (all characters have stride-animated legs; lady & poet have matching robe/skirt accents)
   const legPiece = (c) => P2.drawnPiece((gg, ink) => {
     gg.fillStyle = ink(c); D.rect(gg, -0.14, 0.24, 0.28, 0.72, 0.08);
-    gg.fillStyle = ink(boot); D.rect(gg, -0.15, 0, 0.3, 0.28, 0.07);
+    if (id === 'lady') {
+      gg.fillStyle = ink('#f5ebd2', 'print'); D.rect(gg, -0.14, 0.24, 0.28, 0.12);
+    }
+    gg.fillStyle = ink(cfg.boot); D.rect(gg, -0.15, 0, 0.3, 0.28, 0.07);
   }, { w: 0.36, h: 1.0, name: 'leg' });
 
   const legs = [-0.21, 0.21].map((x, i) => {
     const hip = new THREE.Group(); hip.position.set(x, 0.96, 0); g.add(hip);
-    const side = legPiece(P2.shade(pants, -0.08));
-    card(legPiece(pants), 10 + i, { y: -0.96, parent: hip, name: `leg ${i}` });
+    const side = legPiece(P2.shade(cfg.pants, -0.08));
+    card(legPiece(cfg.pants), 10 + i, { y: -0.96, parent: hip, name: `leg ${i}` });
     card(side, 20 + i, { y: -0.96, z: behind(side, 0), ry: PROFILE, parent: hip, name: `leg ${i} side` });
     return hip;
   });
@@ -769,28 +835,58 @@ export function buildTravelerDoll(H) {
   const body = new THREE.Group(); g.add(body);
   const Z = { face: 0.14, coat: 0.05, hat: 0.24 };
 
+  // Torso / Coat / Gown / Robe
   const coatPiece = (c) => P2.drawnPiece((gg, ink) => {
-    gg.fillStyle = ink(c); D.poly(gg, [[-0.36, 0], [0.36, 0], [0.43, 1.1], [-0.43, 1.1]]);
-    gg.fillStyle = ink(collar); D.poly(gg, [[-0.22, 1.1], [0.22, 1.1], [0.1, 0.88], [-0.1, 0.88]]);
-    gg.fillStyle = ink('#e5be68', 'print'); D.rect(gg, -0.37, 0.36, 0.74, 0.09);
-  }, { w: 0.9, h: 1.15, name: 'coat' });
+    if (id === 'lady') {
+      // Flared Medici Renaissance gown with cream stomacher & gold trim
+      gg.fillStyle = ink(c); D.poly(gg, [[-0.48, -0.04], [0.48, -0.04], [0.36, 1.1], [-0.36, 1.1]]);
+      gg.fillStyle = ink(cfg.collar, 'print'); D.poly(gg, [[-0.16, 0.06], [0.16, 0.06], [0.13, 1.06], [-0.13, 1.06]]);
+      gg.fillStyle = ink(cfg.belt, 'print'); D.rect(gg, -0.38, 0.42, 0.76, 0.08);
+      gg.fillStyle = ink('#f6e6b8', 'print'); D.rect(gg, -0.45, 0.04, 0.9, 0.07);
+    } else if (id === 'poet') {
+      // Dante's Florentine crimson lucco robe with vertical fold & golden clasp
+      gg.fillStyle = ink(c); D.poly(gg, [[-0.42, -0.04], [0.42, -0.04], [0.41, 1.12], [-0.41, 1.12]]);
+      gg.fillStyle = ink(P2.shade(c, -0.22), 'print'); D.rect(gg, -0.06, 0.02, 0.12, 1.06);
+      gg.fillStyle = ink(cfg.collar, 'print'); D.poly(gg, [[-0.22, 1.12], [0.22, 1.12], [0.12, 0.92], [-0.12, 0.92]]);
+      gg.fillStyle = ink(cfg.belt, 'print'); D.rect(gg, -0.4, 0.34, 0.8, 0.08);
+    } else if (id === 'painter') {
+      // Renaissance artist smock with terracotta neckerchief & pocket brushes
+      gg.fillStyle = ink(c); D.poly(gg, [[-0.38, 0], [0.38, 0], [0.43, 1.1], [-0.43, 1.1]]);
+      gg.fillStyle = ink(cfg.belt, 'print'); D.poly(gg, [[-0.26, 1.1], [0.26, 1.1], [0.18, 0.82], [-0.18, 0.82]]);
+      gg.fillStyle = ink(cfg.collar, 'print'); D.rect(gg, -0.36, 0.14, 0.72, 0.16);
+      gg.fillStyle = ink('#e8c468', 'print'); D.rect(gg, 0.14, 0.42, 0.16, 0.24);
+    } else {
+      // Florentine Traveler terracotta cloak
+      gg.fillStyle = ink(c); D.poly(gg, [[-0.36, 0], [0.36, 0], [0.43, 1.1], [-0.43, 1.1]]);
+      gg.fillStyle = ink(cfg.collar); D.poly(gg, [[-0.22, 1.1], [0.22, 1.1], [0.1, 0.88], [-0.1, 0.88]]);
+      gg.fillStyle = ink(cfg.belt, 'print'); D.rect(gg, -0.37, 0.36, 0.74, 0.09);
+    }
+  }, { w: 1.02, h: 1.2, name: 'coat' });
 
-  const coatFront = coatPiece(coat), cx = ext(coatFront);
-  const coatSidePiece = coatPiece(coatSide);
+  const coatFront = coatPiece(cfg.coat), cx = ext(coatFront);
+  const coatSidePiece = coatPiece(cfg.coatSide);
   const coatSideZ = behind(coatSidePiece, Z.coat);
   card(coatFront, 30, { y: 0.9, z: Z.coat, parent: body, name: 'coat' });
   card(coatSidePiece, 31, { x: T + SIDE, y: 0.9, z: coatSideZ, ry: PROFILE, parent: body, name: 'coat side' });
   const coatBack = coatSideZ - ext(coatSidePiece).x1;
 
+  // Head & Face
   const headPiece = (front) => P2.drawnPiece((gg, ink) => {
-    gg.fillStyle = ink(hair); D.ell(gg, 0, 0.44, 0.44, 0.44);
+    gg.fillStyle = ink(id === 'poet' ? cfg.hat : cfg.hair);
+    D.ell(gg, 0, 0.44, 0.44, 0.44);
+    if (id === 'lady') {
+      // Soft side curls for Renaissance lady
+      gg.fillStyle = ink(cfg.hair);
+      D.ell(gg, -0.36, 0.28, 0.14, 0.2);
+      D.ell(gg, 0.36, 0.28, 0.14, 0.2);
+    }
     if (front) {
-      gg.fillStyle = ink(skin); D.ell(gg, 0, 0.41, 0.36, 0.36);
+      gg.fillStyle = ink(cfg.skin); D.ell(gg, 0, 0.41, 0.35, 0.35);
       gg.fillStyle = ink('#2c1d13', 'print'); D.ell(gg, -0.11, 0.44, 0.04, 0.05); D.ell(gg, 0.11, 0.44, 0.04, 0.05);
       gg.fillStyle = ink('#d98472', 'print'); D.ell(gg, -0.2, 0.35, 0.06, 0.04); D.ell(gg, 0.2, 0.35, 0.06, 0.04);
       gg.strokeStyle = ink('#6e3a28', 'print'); gg.lineWidth = 0.04; gg.beginPath(); gg.arc(0, 0.34, 0.09, 0.2, Math.PI - 0.2); gg.stroke();
     }
-  }, { w: 0.96, h: 0.92, name: 'head' });
+  }, { w: 1.04, h: 0.92, name: 'head' });
 
   const headFront = headPiece(true), headSide = headPiece(false);
   const headY = 1.96, headSideZ = behind(headSide, Z.face);
@@ -798,36 +894,90 @@ export function buildTravelerDoll(H) {
   card(headSide, 41, { y: headY, z: headSideZ, ry: PROFILE, parent: body, name: 'head side' });
   const headBack = headSideZ - ext(headSide).x1;
 
+  // Distinct Headwear per character
   const hatPiece = (c) => P2.drawnPiece((gg, ink) => {
-    gg.fillStyle = ink(c); D.ell(gg, 0, 0.22, 0.46, 0.24);
-    gg.fillStyle = ink(P2.shade(c, -0.22)); D.rect(gg, -0.4, 0.02, 0.8, 0.1, 0.04);
-    gg.fillStyle = ink('#f2d68a', 'print'); D.poly(gg, [[0.14, 0.24], [0.46, 0.56], [0.36, 0.6], [0.1, 0.3]]);
-  }, { w: 1.0, h: 0.65, name: 'hat' });
-  const hatY = 2.66, hatSide = hatPiece(P2.shade(hat, -0.08));
-  card(hatPiece(hat), 50, { y: hatY, z: Z.hat, parent: body, name: 'hat' });
+    if (id === 'painter') {
+      // Soft tilted ochre artist beret with top stem
+      gg.fillStyle = ink(c); D.ell(gg, -0.04, 0.24, 0.5, 0.25);
+      gg.fillStyle = ink(P2.shade(c, -0.24)); D.rect(gg, -0.36, 0.02, 0.72, 0.1, 0.04);
+      gg.fillStyle = ink(P2.shade(c, -0.3)); D.rect(gg, -0.04, 0.45, 0.08, 0.14, 0.03);
+    } else if (id === 'lady') {
+      // Golden Renaissance pearl circlet & delicate veil bow
+      gg.fillStyle = ink(c); D.poly(gg, [[-0.38, 0.04], [0.38, 0.04], [0.28, 0.28], [0, 0.42], [-0.28, 0.28]]);
+      gg.fillStyle = ink('#fff8ea', 'print');
+      D.ell(gg, 0, 0.24, 0.07, 0.07);
+      D.ell(gg, -0.2, 0.16, 0.055, 0.055);
+      D.ell(gg, 0.2, 0.16, 0.055, 0.055);
+    } else if (id === 'poet') {
+      // Dante's iconic scarlet cappuccio cap + golden laurel wreath
+      gg.fillStyle = ink(c); D.poly(gg, [[-0.42, 0.02], [0.42, 0.02], [0.36, 0.34], [-0.36, 0.34]]);
+      gg.fillStyle = ink('#d9b652', 'print');
+      D.poly(gg, [[-0.46, 0.14], [-0.28, 0.44], [-0.14, 0.36], [-0.34, 0.1]]);
+      D.poly(gg, [[0.46, 0.14], [0.28, 0.44], [0.14, 0.36], [0.34, 0.1]]);
+      D.ell(gg, 0, 0.36, 0.14, 0.08);
+    } else {
+      // Traveler feathered beret
+      gg.fillStyle = ink(c); D.ell(gg, 0, 0.22, 0.46, 0.24);
+      gg.fillStyle = ink(P2.shade(c, -0.22)); D.rect(gg, -0.4, 0.02, 0.8, 0.1, 0.04);
+      gg.fillStyle = ink('#f2d68a', 'print'); D.poly(gg, [[0.14, 0.24], [0.46, 0.56], [0.36, 0.6], [0.1, 0.3]]);
+    }
+  }, { w: 1.06, h: 0.66, name: 'hat' });
+
+  const hatY = 2.66, hatSide = hatPiece(P2.shade(cfg.hat, -0.08));
+  card(hatPiece(cfg.hat), 50, { y: hatY, z: Z.hat, parent: body, name: 'hat' });
   card(hatSide, 51, { y: hatY, z: behind(hatSide, Z.face), ry: PROFILE, parent: body, name: 'hat side' });
 
+  // Arms
   const armArt = (c, name) => P2.drawnPiece((gg, ink) => {
     gg.fillStyle = ink(c); D.rect(gg, -0.1, 0.14, 0.2, 0.66, 0.08);
-    gg.fillStyle = ink(collar); D.rect(gg, -0.1, 0.12, 0.2, 0.08, 0.03);
-    gg.fillStyle = ink(skin); D.ell(gg, 0, 0.07, 0.085, 0.08);
+    gg.fillStyle = ink(cfg.collar); D.rect(gg, -0.1, 0.12, 0.2, 0.08, 0.03);
+    gg.fillStyle = ink(cfg.skin); D.ell(gg, 0, 0.07, 0.085, 0.08);
   }, { w: 0.3, h: 0.85, name });
-  const shoulderX = cx.x1 + ext(armArt(coat, 'arm')).x1 + SIDE;
+  const shoulderX = cx.x1 + ext(armArt(cfg.coat, 'arm')).x1 + SIDE;
   const arms = [-shoulderX, shoulderX].map((x, i) => {
     const sh = new THREE.Group(); sh.position.set(x, 1.94, Z.coat); body.add(sh);
-    const side = armArt(coatSide, `arm ${i} side`);
-    card(armArt(coat, `arm ${i}`), 60 + i, { y: -0.78, parent: sh, name: `arm ${i}` });
+    const side = armArt(cfg.coatSide, `arm ${i} side`);
+    card(armArt(cfg.coat, `arm ${i}`), 60 + i, { y: -0.78, parent: sh, name: `arm ${i}` });
     card(side, 70 + i, { y: -0.78, z: behind(side, 0), ry: PROFILE, parent: sh, name: `arm ${i} side` });
     return sh;
   });
 
+  // Character-specific Back Accessory (scroll satchel / painter palette / flower basket / Commedia book)
   const bagPiece = (side) => P2.drawnPiece((gg, ink) => {
-    gg.fillStyle = ink(scroll); D.rect(gg, -0.11, 0.62, 0.22, 0.56, 0.05);
-    gg.fillStyle = ink('#c24e35', 'print'); D.rect(gg, -0.11, 0.84, 0.22, 0.06);
-    gg.fillStyle = ink(satchel); D.rect(gg, side ? -0.12 : -0.32, 0, side ? 0.24 : 0.64, 0.72, 0.08);
-    gg.fillStyle = ink(P2.shade(satchel, -0.25), 'print'); D.rect(gg, side ? -0.12 : -0.32, 0.42, side ? 0.24 : 0.64, 0.12);
-    gg.fillStyle = ink('#e8c16c', 'print'); D.rect(gg, -0.06, 0.38, 0.12, 0.1);
-  }, { w: 0.72, h: 1.24, name: 'satchel' });
+    const w = side ? 0.24 : 0.64, x0 = -w / 2;
+    if (id === 'painter') {
+      // Wooden artist palette with paint dabs + brush handle
+      gg.fillStyle = ink('#7c4c2d'); D.rect(gg, 0.04, 0.56, 0.1, 0.62, 0.03);
+      gg.fillStyle = ink(cfg.bag); D.ell(gg, 0, 0.38, side ? 0.13 : 0.34, 0.36);
+      if (!side) {
+        gg.fillStyle = ink('#c84b36', 'print'); D.ell(gg, -0.16, 0.5, 0.07, 0.07);
+        gg.fillStyle = ink('#e6b84c', 'print'); D.ell(gg, 0.02, 0.56, 0.07, 0.07);
+        gg.fillStyle = ink('#3b73a8', 'print'); D.ell(gg, 0.16, 0.44, 0.07, 0.07);
+        gg.fillStyle = ink('#4c8c5a', 'print'); D.ell(gg, 0.12, 0.26, 0.07, 0.07);
+      }
+    } else if (id === 'lady') {
+      // Woven Florentine flower basket with terracotta & cream blossoms
+      gg.fillStyle = ink('#c85a46'); D.ell(gg, side ? 0 : -0.14, 0.72, 0.12, 0.12);
+      gg.fillStyle = ink('#f4d67a'); D.ell(gg, side ? 0 : 0.14, 0.74, 0.11, 0.11);
+      gg.fillStyle = ink('#557d4d'); D.ell(gg, 0, 0.64, side ? 0.11 : 0.28, 0.12);
+      gg.fillStyle = ink(cfg.bag); D.rect(gg, x0, 0.06, w, 0.58, 0.08);
+      gg.fillStyle = ink(P2.shade(cfg.bag, -0.25), 'print'); D.rect(gg, x0, 0.34, w, 0.08);
+    } else if (id === 'poet') {
+      // Gilded leather-bound Divina Commedia book + white quill feather
+      gg.fillStyle = ink('#f7efe0'); D.poly(gg, [[0.02, 0.68], [0.16, 1.16], [0.06, 1.18], [-0.04, 0.7]]);
+      gg.fillStyle = ink(cfg.bag); D.rect(gg, x0, 0.04, w, 0.72, 0.06);
+      gg.fillStyle = ink('#e8c468', 'print'); D.rect(gg, x0 + 0.05, 0.12, Math.max(0.08, w - 0.1), 0.56);
+      gg.fillStyle = ink(cfg.bag, 'print'); D.rect(gg, x0 + 0.09, 0.18, Math.max(0.04, w - 0.18), 0.44);
+    } else {
+      // Traveler leather satchel + parchment scroll
+      gg.fillStyle = ink('#f4e6c4'); D.rect(gg, -0.11, 0.62, 0.22, 0.56, 0.05);
+      gg.fillStyle = ink('#c24e35', 'print'); D.rect(gg, -0.11, 0.84, 0.22, 0.06);
+      gg.fillStyle = ink(cfg.bag); D.rect(gg, x0, 0, w, 0.72, 0.08);
+      gg.fillStyle = ink(P2.shade(cfg.bag, -0.25), 'print'); D.rect(gg, x0, 0.42, w, 0.12);
+      gg.fillStyle = ink('#e8c16c', 'print'); D.rect(gg, -0.06, 0.38, 0.12, 0.1);
+    }
+  }, { w: 0.74, h: 1.24, name: 'satchel' });
+
   const bagSide = bagPiece(true), bs = ext(bagSide), bagY = 1.0;
   const bagSideZ = coatBack - GAP - bs.x1, bagZ = bagSideZ - bs.x1 - GAP - T / 2;
   card(bagSide, 81, { x: T + SIDE, y: bagY, z: bagSideZ, ry: PROFILE, parent: body, name: 'satchel side' });
@@ -842,6 +992,10 @@ export function buildTravelerDoll(H) {
     body.position.y = Math.abs(Math.sin(ph)) * 0.045 * gait;
   };
   return g;
+}
+
+export function buildTravelerDoll(H) {
+  return buildCharacterDoll(H, 'traveler');
 }
 
 // ---- Hand-Built Clip-Free Segmented Ponte Vecchio -----------------------------------------------------
