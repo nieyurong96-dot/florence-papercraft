@@ -8,12 +8,12 @@
 // - WASD 360° camera rotation & pitch tilt + Arrow-key strict street-only walking (never enters buildings)
 import * as P2 from 'papercraft/lib/paperkit-2d.js';
 import { createLife } from 'papercraft/lib/paper-life.js';
-import { createHarness, MOODS } from './harness.js?v=12';
+import { createHarness, MOODS } from './harness.js?v=15';
 import {
-  PAL, createMaterialPool, buildOrigamiHouse, createTreeLibrary,
-  buildTravelerDoll, buildPonteVecchio, buildPalazzoVecchio,
+  PAL, CHARACTER_ROSTER, createMaterialPool, buildOrigamiHouse, createTreeLibrary,
+  buildCharacterDoll, buildPonteVecchio, buildPalazzoVecchio,
   buildLoggiaDeiLanzi, buildNeptuneFountain, buildStreetSign,
-} from './florence-kit.js?v=14';
+} from './florence-kit.js?v=15';
 
 const DATA = await fetch('./data/florence-scene.json?v=10').then((r) => r.json());
 const S = 0.45; // 1 real metre -> 0.45 world units (480m -> 216 units)
@@ -496,20 +496,22 @@ if (!flags.TEST) {
 
   const boatPts = P2.fromDrawing((gg) => {
     const D = P2.draw2;
-    D.poly(gg, [[-1.1, 0.3], [1.1, 0.3], [0.68, 0], [-0.68, 0]]);
-    D.rect(gg, -0.05, 0.28, 0.1, 0.6);
-  }, { w: 2.3, h: 1.0, name: 'arno-boat' });
+    D.poly(gg, [[-1.15, 0.34], [1.15, 0.34], [0.76, 0], [-0.76, 0]]);
+    D.rect(gg, -0.42, 0.32, 0.84, 0.14, 0.04);
+  }, { w: 2.4, h: 0.56, name: 'arno-boat' });
   const boatMats = H.printed(boatPts, (P) => {
     const { box, g } = P;
     P.fill('#9e6038');
     P.marks('stripe', { color: '#583118', alpha: 0.45, size: 0.1 });
-    P.draw(() => { g.fillStyle = '#f2e6cc'; g.fillRect(box.x0, box.y0 + box.h * 0.24, box.w, box.h * 0.1); });
+    P.draw(() => { g.fillStyle = '#f2e6cc'; g.fillRect(box.x0, box.y0 + box.h * 0.42, box.w, box.h * 0.14); });
     P.innerShade(PAL.ink, { alpha: 0.3, blurPx: 6 });
   }, { res: 0.8 });
 
   (DATA.boats || []).filter((_, i) => i % 5 === 0).forEach((bt) => {
     const [bx, bz] = toXZ([bt.x, bt.y]);
     if (Math.abs(bx) > 95 || Math.abs(bz) > 95 || !inRiver(bx, bz) || onPonteVecchioCorridor(bx, bz, 3.0, 5.5)) return;
+    // Keep boats inset from riverbanks so none sit awkwardly on the rim
+    if (!inRiver(bx + 1.4, bz) || !inRiver(bx - 1.4, bz) || !inRiver(bx, bz + 1.4) || !inRiver(bx, bz - 1.4)) return;
     const h = H.popup(boatPts, null, {
       x: bx, z: bz, yaw: -0.46 + (rnd() - 0.5) * 0.3, scale: 0.85, sway: 0.35, materials: boatMats,
     });
@@ -517,12 +519,53 @@ if (!flags.TEST) {
   });
 }
 
-// ---- 8. Florentine Traveler Hero ----------------------------------------------------------------------
-const doll = buildTravelerDoll(H);
+// ---- 8. Switchable 3D Florentine Character Hero -------------------------------------------------------
+const heroContainer = new H.THREE.Group();
+const dollCache = new Map();
+let activeCharId = 'traveler';
+let activeDoll = null;
+let charPopTimer = 0;
+
+function selectCharacter(id, { bounce = true } = {}) {
+  const valid = CHARACTER_ROSTER.some((c) => c.id === id) ? id : 'traveler';
+  activeCharId = valid;
+  let nextDoll = dollCache.get(valid);
+  if (!nextDoll) {
+    nextDoll = buildCharacterDoll(H, valid);
+    dollCache.set(valid, nextDoll);
+  }
+  if (activeDoll && activeDoll !== nextDoll) heroContainer.remove(activeDoll);
+  if (!heroContainer.children.includes(nextDoll)) heroContainer.add(nextDoll);
+  activeDoll = nextDoll;
+  H.setHeroStride?.(nextDoll.userData.stride);
+  if (bounce) {
+    charPopTimer = 0.28;
+    H.unlockSound?.();
+  }
+  try { localStorage.setItem('florence_char', valid); } catch {}
+  document.querySelectorAll('.char-item').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.char === valid);
+  });
+}
+
+const savedChar = (() => { try { return localStorage.getItem('florence_char'); } catch { return null; } })();
+selectCharacter(savedChar || 'traveler', { bounce: false });
+
 const hero = H.popup(null, null, {
-  node: doll, height: 2.35, x: HERO_START[0], z: HERO_START[1], sway: 0.14, scale: 0.82,
+  node: heroContainer, height: 2.35, x: HERO_START[0], z: HERO_START[1],
+  yaw: Math.atan2(pvDir[0], pvDir[1]), sway: 0.14, scale: 0.82,
 });
-H.setHero(hero, { stride: doll.userData.stride, turn: 'yaw', step: 0.88 });
+H.setHero(hero, { stride: (w, g) => activeDoll?.userData.stride?.(w, g), turn: 'yaw', step: 0.88 });
+H.onStep((_, dt) => {
+  if (charPopTimer > 0) {
+    charPopTimer = Math.max(0, charPopTimer - dt);
+    const u = 1 - charPopTimer / 0.28;
+    const s = 1 + Math.sin(u * Math.PI) * 0.16;
+    heroContainer.scale.set(1 / Math.sqrt(s), s, 1 / Math.sqrt(s));
+  } else if (heroContainer.scale.y !== 1) {
+    heroContainer.scale.set(1, 1, 1);
+  }
+});
 
 // ---- 9. Living World: Swallows over the Arno & Gentle Falling Leaves ----------------------------------
 if (!flags.TEST) {
@@ -654,13 +697,119 @@ const teleportTo = (x, z, headingVec) => {
   window.__papercraft?.place(x, z);
   anchor.x = x; anchor.z = z;
   if (headingVec) { head.x = headingVec[0]; head.z = headingVec[1]; }
-  hasMovedOnce = false; // Buildings start closed/folded until you start walking!
-  firstReveal = true;
-  for (const it of revealItems) {
-    it.target = 0; it.flipT = -9;
-    H.fold(it.h, false, 0);
+  if (foldBackEnabled) {
+    hasMovedOnce = false; // Buildings start closed/folded until you start walking!
+    firstReveal = true;
+    for (const it of revealItems) {
+      it.target = 0; it.flipT = -9;
+      H.fold(it.h, false, 0);
+    }
   }
 };
+
+// ---- 12. Left Character Picker & Mobile/iPad Touch Joystick -------------------------------------------
+const CHAR_SVGS = {
+  traveler: `<svg viewBox="0 0 32 32" width="24" height="24"><ellipse cx="16" cy="9" rx="9" ry="4.5" fill="#8d3b2b"/><path d="M20 7 L27 2 L25 9 Z" fill="#f2d68a"/><circle cx="16" cy="14" r="5" fill="#f2caa8"/><path d="M9 29 L11 19 L21 19 L23 29 Z" fill="#b44834"/><rect x="11" y="23" width="10" height="2" fill="#e5be68"/></svg>`,
+  painter: `<svg viewBox="0 0 32 32" width="24" height="24"><ellipse cx="15" cy="8.5" rx="9.5" ry="4.8" fill="#c98e32"/><rect x="14.5" y="2.5" width="2.2" height="3.5" rx="1" fill="#8f601d"/><circle cx="16" cy="14" r="5" fill="#f4cfb0"/><path d="M9 29 L11 19 L21 19 L23 29 Z" fill="#2f5d8c"/><path d="M12 19 L20 19 L17.5 23 L14.5 23 Z" fill="#c96242"/></svg>`,
+  lady: `<svg viewBox="0 0 32 32" width="24" height="24"><circle cx="11.5" cy="15" r="3.2" fill="#5c3620"/><circle cx="20.5" cy="15" r="3.2" fill="#5c3620"/><path d="M9 10 L16 4 L23 10 Z" fill="#e6c26b"/><circle cx="16" cy="8.5" r="1.4" fill="#fff8ea"/><circle cx="16" cy="14" r="5" fill="#f7d6bc"/><path d="M7 29 L11 19 L21 19 L25 29 Z" fill="#2e6b54"/><path d="M14 19 L18 19 L19 29 L13 29 Z" fill="#fbf2dc"/></svg>`,
+  poet: `<svg viewBox="0 0 32 32" width="24" height="24"><path d="M8 15 Q8 5 16 5 Q24 5 24 15 Z" fill="#8f2424"/><path d="M7 10 L12 6 L13 8 L9 12 Z M25 10 L20 6 L19 8 L23 12 Z" fill="#d9b652"/><circle cx="16" cy="14.5" r="4.8" fill="#f0c6a2"/><path d="M8.5 29 L10.5 19 L21.5 19 L23.5 29 Z" fill="#9c2929"/><rect x="10.5" y="23.5" width="11" height="2" fill="#c9a145"/></svg>`,
+};
+
+const charListEl = document.getElementById('charList');
+const charPickerEl = document.getElementById('charPicker');
+const charToggleEl = document.getElementById('charToggle');
+if (charListEl) {
+  for (const c of CHARACTER_ROSTER) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'char-item' + (c.id === activeCharId ? ' active' : '');
+    btn.dataset.char = c.id;
+    btn.title = `${c.name} (${c.italian}) — ${c.desc}`;
+    btn.innerHTML = `<span class="char-avatar">${CHAR_SVGS[c.id] || ''}</span><span class="char-meta"><div class="char-name">${c.name}</div><div class="char-sub">${c.italian}</div></span>`;
+    btn.addEventListener('click', () => {
+      selectCharacter(c.id, { bounce: true });
+      if (window.innerWidth <= 680) charPickerEl?.classList.remove('expanded');
+    });
+    charListEl.appendChild(btn);
+  }
+}
+if (charToggleEl && charPickerEl) {
+  charToggleEl.addEventListener('click', () => {
+    if (window.innerWidth <= 680) charPickerEl.classList.toggle('expanded');
+    else charPickerEl.classList.toggle('collapsed');
+  });
+}
+
+// Virtual touch joystick (bottom-left) + adaptive touch/desktop hint
+const isTouchUI = () => ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || window.innerWidth <= 1024;
+const joyPadEl = document.getElementById('joyPad');
+const joyBaseEl = document.getElementById('joyBase');
+const joyKnobEl = document.getElementById('joyKnob');
+const hintEl = document.getElementById('hint');
+
+function syncResponsiveUI() {
+  const touch = isTouchUI();
+  joyPadEl?.classList.toggle('visible', touch);
+  if (hintEl) {
+    hintEl.textContent = touch
+      ? '左下摇杆控制行走（沿街道转向）· 单指拖动360°旋转视角 · 双指缩放'
+      : '方向键 (↑↓←→) 沿街道行走（转身转向，不穿建筑）· WASD 360°旋转视角与俯仰 · 滚轮缩放';
+  }
+}
+syncResponsiveUI();
+window.addEventListener('resize', syncResponsiveUI);
+
+if (joyPadEl && joyBaseEl && joyKnobEl) {
+  let joyPid = null;
+  let joyCenter = { x: 0, y: 0 };
+  const maxR = 34;
+
+  const updateJoy = (clientX, clientY) => {
+    const dx = clientX - joyCenter.x;
+    const dy = clientY - joyCenter.y;
+    const dist = Math.hypot(dx, dy);
+    const cl = Math.min(dist, maxR);
+    const ang = Math.atan2(dy, dx);
+    const kx = Math.cos(ang) * cl;
+    const ky = Math.sin(ang) * cl;
+    joyKnobEl.style.transform = `translate3d(${kx.toFixed(1)}px, ${ky.toFixed(1)}px, 0)`;
+    const norm = cl / maxR;
+    if (norm < 0.1) H.setJoyInput?.(0, 0);
+    else H.setJoyInput?.(Math.cos(ang) * norm, Math.sin(ang) * norm);
+  };
+
+  const resetJoy = () => {
+    joyPid = null;
+    joyPadEl.classList.remove('dragging');
+    joyKnobEl.style.transform = 'translate3d(0, 0, 0)';
+    H.setJoyInput?.(0, 0);
+  };
+
+  joyPadEl.addEventListener('pointerdown', (e) => {
+    if (joyPid !== null) return;
+    e.stopPropagation();
+    e.preventDefault();
+    H.unlockSound?.();
+    joyPid = e.pointerId;
+    try { joyPadEl.setPointerCapture(e.pointerId); } catch {}
+    const rect = joyBaseEl.getBoundingClientRect();
+    joyCenter = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    joyPadEl.classList.add('dragging');
+    hintEl?.classList.add('fade');
+    updateJoy(e.clientX, e.clientY);
+  });
+
+  joyPadEl.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== joyPid) return;
+    e.stopPropagation();
+    e.preventDefault();
+    updateJoy(e.clientX, e.clientY);
+  });
+
+  joyPadEl.addEventListener('pointerup', (e) => { if (e.pointerId === joyPid) resetJoy(); });
+  joyPadEl.addEventListener('pointercancel', (e) => { if (e.pointerId === joyPid) resetJoy(); });
+  window.addEventListener('blur', resetJoy);
+}
 
 if (btnGoBridge) btnGoBridge.addEventListener('click', () => teleportTo(HERO_START[0], HERO_START[1], pvDir));
 if (btnGoSignoria) btnGoSignoria.addEventListener('click', () => teleportTo(SIGNORIA_SPOT[0], SIGNORIA_SPOT[1], [0.85, 0.5]));
