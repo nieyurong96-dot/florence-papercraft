@@ -466,60 +466,90 @@ export function buildPalazzoVecchio({ paper, w = 22, d = 16, seed = 900 }) {
   const capGrp = new THREE.Group(); capGrp.position.set(0, tH, 0); capGrp.add(capCard1, capCard2);
   towerGrp.add(capGrp);
 
-  // Sculptural portal flanking statues: Michelangelo's David (left) & Bandinelli's Hercules & Cacus (right)
-  const scOpts = { paper, thickness: 0.065, edgeWidth: 0.04, back: 'mirror', pxPerUnit: 56, effects: 1 };
-  const makePlinthPaint = (isBronze = false) => (P) => {
-    const { box, g: gg } = P;
-    P.gradient(isBronze ? '#4b8070' : '#f7f2e6', isBronze ? '#284a40' : '#d5c9b2', 0.5);
-    // White marble plinth with Florentine porphyry-red inset panel at bottom 36%
-    const ph = box.h * 0.36;
-    gg.fillStyle = '#eae0cc';
-    gg.fillRect(box.x0, box.y0, box.w, ph);
-    gg.fillStyle = '#8b4642';
-    gg.fillRect(box.x0 + box.w * 0.24, box.y0 + ph * 0.2, box.w * 0.52, ph * 0.56);
-    gg.fillStyle = '#f5eee0';
-    gg.fillRect(box.x0, box.y0 + ph - 0.12, box.w, 0.12);
-    P.innerShade(PAL.ink, { alpha: 0.24, blurPx: 5 });
-  };
-
-  // David (contrapposto white marble hero, left hand at shoulder with sling)
-  const davidPts = P2.fromDrawing((gg) => {
-    const D = P2.draw2;
-    D.rect(gg, -0.52, 0, 1.04, 1.25, 0.04);        // marble & porphyry plinth
-    D.rect(gg, -0.26, 1.22, 0.18, 0.96, 0.05);     // left leg
-    D.rect(gg, 0.06, 1.22, 0.18, 0.96, 0.05);      // right leg
-    D.poly(gg, [[-0.26, 2.12], [0.26, 2.12], [0.34, 2.94], [-0.34, 2.94]]); // torso
-    D.rect(gg, -0.44, 2.02, 0.15, 0.86, 0.05);     // relaxed right arm
-    D.poly(gg, [[0.24, 2.86], [0.46, 2.55], [0.32, 2.48], [0.16, 2.8]]);    // raised left arm holding sling
-    D.ell(gg, -0.02, 3.16, 0.22, 0.25);            // curly head turned left
-  }, { w: 1.2, h: 3.55, name: 'david' });
-
-  // Hercules & Cacus (towering standing Hercules over kneeling Cacus)
-  const hercPts = P2.fromDrawing((gg) => {
-    const D = P2.draw2;
-    D.rect(gg, -0.58, 0, 1.16, 1.25, 0.04);        // marble & porphyry plinth
-    D.ell(gg, 0.12, 1.62, 0.34, 0.42);             // kneeling Cacus below
-    D.rect(gg, -0.34, 1.22, 0.2, 0.98, 0.05);      // Hercules left leg
-    D.rect(gg, 0.12, 1.22, 0.2, 0.98, 0.05);       // Hercules right leg
-    D.poly(gg, [[-0.32, 2.14], [0.32, 2.14], [0.4, 3.0], [-0.4, 3.0]]); // broad torso
-    D.rect(gg, -0.5, 2.18, 0.16, 0.78, 0.05);      // club arm
-    D.rect(gg, 0.34, 2.22, 0.16, 0.74, 0.05);
-    D.ell(gg, 0, 3.22, 0.23, 0.25);                // bearded head
-  }, { w: 1.32, h: 3.6, name: 'hercules' });
-
-  const makeCrossStatue = (pts, paint, seedOff) => {
+  // Hero-grade hand-illustrated 3D papercraft sculptures (same P2.drawnPiece layered cardstock craft as playable heroes!)
+  const D = P2.draw2;
+  const makeLayeredStatue = (frontPiece, sidePiece, seedOff) => {
     const sg = new THREE.Group();
-    const c1 = makeCard(pts, { ...scOpts, seed: seed + seedOff, paint });
-    const c2 = makeCard(pts, { ...scOpts, seed: seed + seedOff + 1, paint });
-    c2.rotation.y = Math.PI / 2;
-    sg.add(c1, c2);
+    const T = 0.068, GAP = 0.04;
+    const opts = { paper, thickness: T, edgeWidth: 0.045, back: 'mirror', contact: null, pxPerUnit: 64 };
+    const fCard = makeCard(frontPiece[0], { ...opts, seed: seed + seedOff, paint: frontPiece[1] });
+    const sCard = makeCard(sidePiece[0], { ...opts, seed: seed + seedOff + 1, paint: sidePiece[1] });
+    const sx = P2.bbox(sidePiece[0]).x1;
+    sCard.rotation.y = Math.PI / 2;
+    sCard.position.z = -(T / 2 + GAP + sx * 0.35);
+    sg.add(fCard, sCard);
     return sg;
   };
 
+  // Michelangelo's David (left of Palazzo Vecchio portal) — Carrara white marble hero + porphyry-red paneled plinth
+  const davidPiece = (side) => P2.drawnPiece((gg, ink) => {
+    const mLight = '#f9f5ec', mMid = '#e8dfd0', mShade = '#c9bda8', porp = '#8c4440';
+    const pw = side ? 0.68 : 1.06;
+    // Ornate white marble pedestal with porphyry-red marble inset panel
+    gg.fillStyle = ink(mMid); D.rect(gg, -pw / 2, 0, pw, 1.24, 0.04);
+    gg.fillStyle = ink(mLight, 'print'); D.rect(gg, -pw / 2 - 0.04, 1.12, pw + 0.08, 0.14, 0.03);
+    gg.fillStyle = ink(mLight, 'print'); D.rect(gg, -pw / 2 - 0.04, 0, pw + 0.08, 0.14, 0.03);
+    gg.fillStyle = ink(porp, 'print'); D.rect(gg, -pw * 0.3, 0.24, pw * 0.6, 0.76, 0.03);
+    // Legs in classical contrapposto + marble tree-stump support
+    gg.fillStyle = ink(mShade); D.rect(gg, -0.28, 1.22, 0.18, 0.94, 0.06);
+    gg.fillStyle = ink(mLight); D.rect(gg, -0.22, 1.24, 0.19, 0.96, 0.06);
+    gg.fillStyle = ink(mLight); D.rect(gg, 0.06, 1.24, 0.19, 0.96, 0.06);
+    // Heroic sculpted torso with subtle anatomical shading + sling strap
+    gg.fillStyle = ink(mLight); D.poly(gg, [[-0.27, 2.14], [0.27, 2.14], [0.36, 2.98], [-0.36, 2.98]]);
+    gg.fillStyle = ink(mShade, 'print'); D.rect(gg, -0.22, 2.66, 0.44, 0.05);
+    gg.fillStyle = ink(mShade, 'print'); D.rect(gg, -0.02, 2.34, 0.04, 0.46);
+    gg.fillStyle = ink('#b8aa92', 'print'); D.poly(gg, [[0.18, 2.96], [0.28, 2.94], [-0.14, 2.24], [-0.22, 2.28]]);
+    // Arms: right arm relaxed, left arm bent to shoulder holding sling
+    gg.fillStyle = ink(mMid); D.rect(gg, -0.46, 2.04, 0.15, 0.88, 0.06);
+    gg.fillStyle = ink(mLight); D.poly(gg, [[0.24, 2.92], [0.48, 2.56], [0.34, 2.48], [0.16, 2.84]]);
+    // Sculpted curly marble hair & serene face
+    gg.fillStyle = ink(mMid); D.ell(gg, -0.02, 3.24, 0.27, 0.28);
+    gg.fillStyle = ink(mLight); D.ell(gg, -0.02, 3.19, 0.2, 0.23);
+    if (!side) {
+      gg.fillStyle = ink('#7c7160', 'print');
+      D.ell(gg, -0.08, 3.22, 0.03, 0.03); D.ell(gg, 0.06, 3.22, 0.03, 0.03);
+      D.rect(gg, -0.02, 3.12, 0.03, 0.08);
+    }
+  }, { w: 1.24, h: 3.62, name: 'david' });
+
+  // Bandinelli's Hercules & Cacus (right of Palazzo Vecchio portal) — bearded Hercules with club towering over kneeling Cacus
+  const hercPiece = (side) => P2.drawnPiece((gg, ink) => {
+    const mLight = '#f7f2e8', mMid = '#e5dccb', mShade = '#c4b8a2', porp = '#8c4440';
+    const pw = side ? 0.72 : 1.16;
+    // Marble & porphyry-red pedestal
+    gg.fillStyle = ink(mMid); D.rect(gg, -pw / 2, 0, pw, 1.24, 0.04);
+    gg.fillStyle = ink(mLight, 'print'); D.rect(gg, -pw / 2 - 0.04, 1.12, pw + 0.08, 0.14, 0.03);
+    gg.fillStyle = ink(porp, 'print'); D.rect(gg, -pw * 0.34, 0.24, pw * 0.68, 0.76, 0.03);
+    // Hercules powerful stance legs
+    gg.fillStyle = ink(mLight); D.rect(gg, -0.36, 1.24, 0.22, 0.98, 0.06);
+    gg.fillStyle = ink(mLight); D.rect(gg, 0.14, 1.24, 0.22, 0.98, 0.06);
+    // Kneeling Cacus crouched between Hercules' legs (distinct shaded marble tone!)
+    gg.fillStyle = ink(mShade); D.ell(gg, 0.04, 1.62, 0.34, 0.38);
+    gg.fillStyle = ink(mMid); D.ell(gg, 0.06, 1.98, 0.18, 0.2);
+    if (!side) {
+      gg.fillStyle = ink('#7a6e5c', 'print');
+      D.ell(gg, 0.0, 2.0, 0.025, 0.025); D.ell(gg, 0.12, 2.0, 0.025, 0.025);
+    }
+    // Hercules broad muscular torso & heavy club
+    gg.fillStyle = ink(mLight); D.poly(gg, [[-0.34, 2.16], [0.34, 2.16], [0.43, 3.04], [-0.43, 3.04]]);
+    gg.fillStyle = ink(mShade, 'print'); D.rect(gg, -0.26, 2.7, 0.52, 0.06);
+    gg.fillStyle = ink(mMid); D.rect(gg, -0.52, 2.16, 0.17, 0.82, 0.06);
+    gg.fillStyle = ink('#b8aa90'); D.rect(gg, -0.58, 1.48, 0.14, 0.78, 0.05); // Hercules' club!
+    gg.fillStyle = ink(mLight); D.rect(gg, 0.35, 2.22, 0.17, 0.78, 0.06);
+    // Bearded Hercules head
+    gg.fillStyle = ink(mMid); D.ell(gg, 0, 3.26, 0.26, 0.28);
+    gg.fillStyle = ink(mLight); D.ell(gg, 0, 3.28, 0.2, 0.2);
+    gg.fillStyle = ink(mShade, 'print'); D.ell(gg, 0, 3.14, 0.16, 0.12); // sculpted marble beard
+    if (!side) {
+      gg.fillStyle = ink('#7a6e5c', 'print');
+      D.ell(gg, -0.07, 3.3, 0.03, 0.03); D.ell(gg, 0.07, 3.3, 0.03, 0.03);
+    }
+  }, { w: 1.38, h: 3.66, name: 'hercules' });
+
   const portalStatues = new THREE.Group();
-  const davidGrp = makeCrossStatue(davidPts, makePlinthPaint(false), 30);
+  const davidGrp = makeLayeredStatue(davidPiece(false), davidPiece(true), 30);
   davidGrp.position.set(-2.35, 0, d / 2 + 1.15);
-  const hercGrp = makeCrossStatue(hercPts, makePlinthPaint(false), 34);
+  const hercGrp = makeLayeredStatue(hercPiece(false), hercPiece(true), 34);
   hercGrp.position.set(2.35, 0, d / 2 + 1.15);
   portalStatues.add(davidGrp, hercGrp);
 
@@ -605,100 +635,116 @@ export function buildLoggiaDeiLanzi({ paper, w = 16.8, d = 6.0, h = 6.2, seed = 
   const roofLid = new THREE.Group(); roofLid.position.set(0, h, d / 2);
   roofLid.add(makeCard(P2.shape.rect(w + 0.4, d + 0.4), { ...baseOpts, seed: seed + 5, paint: paintTerracottaRoof('#b55538'), folds: ['bottom'] }));
 
-  // Sculptures inside & fronting Loggia dei Lanzi (Perseus, Rape of the Sabine Women, Medici Lions, Menelaus & Roman Matrons)
-  const scOpts = { paper, thickness: 0.06, edgeWidth: 0.04, back: 'mirror', pxPerUnit: 56, effects: 1 };
-  const paintBronzeStatue = (P) => {
-    const { box, g: gg } = P;
-    P.gradient('#497b6d', '#243f38', 0.5);
-    const ph = box.h * 0.38;
-    gg.fillStyle = '#f2ead8';
-    gg.fillRect(box.x0, box.y0, box.w, ph);
-    gg.fillStyle = '#3f3830';
-    gg.fillRect(box.x0 + box.w * 0.25, box.y0 + ph * 0.16, box.w * 0.5, ph * 0.62);
-    P.innerShade(PAL.ink, { alpha: 0.26, blurPx: 5 });
-  };
-  const paintMarbleStatue = (P) => {
-    const { box, g: gg } = P;
-    P.gradient('#f8f3e8', '#d7cbb4', 0.5);
-    const ph = box.h * 0.35;
-    gg.fillStyle = '#e8dec8';
-    gg.fillRect(box.x0, box.y0, box.w, ph);
-    gg.fillStyle = '#b9aa8e';
-    gg.fillRect(box.x0 + box.w * 0.2, box.y0 + ph * 0.22, box.w * 0.6, ph * 0.5);
-    P.innerShade(PAL.ink, { alpha: 0.24, blurPx: 5 });
-  };
-  const makeCross = (pts, paint, sOff) => {
+  // Hero-grade hand-illustrated 3D papercraft sculptures inside & fronting Loggia dei Lanzi
+  const D = P2.draw2;
+  const scOpts = { paper, thickness: 0.06, edgeWidth: 0.04, back: 'mirror', contact: null, pxPerUnit: 64 };
+  const makeLayered = (frontPiece, sidePiece, sOff) => {
     const sg = new THREE.Group();
-    const c1 = makeCard(pts, { ...scOpts, seed: seed + sOff, paint });
-    const c2 = makeCard(pts, { ...scOpts, seed: seed + sOff + 1, paint });
-    c2.rotation.y = Math.PI / 2;
-    sg.add(c1, c2);
+    const fCard = makeCard(frontPiece[0], { ...scOpts, seed: seed + sOff, paint: frontPiece[1] });
+    const sCard = makeCard(sidePiece[0], { ...scOpts, seed: seed + sOff + 1, paint: sidePiece[1] });
+    sCard.rotation.y = Math.PI / 2;
+    sCard.position.z = -(0.06 / 2 + 0.04 + P2.bbox(sidePiece[0]).x1 * 0.35);
+    sg.add(fCard, sCard);
     return sg;
   };
 
-  // Left arch: Cellini's Bronze Perseus holding Medusa's head aloft!
-  const perseusPts = P2.fromDrawing((gg) => {
-    const D = P2.draw2;
-    D.rect(gg, -0.45, 0, 0.9, 1.35, 0.04);        // ornate marble pedestal
-    D.rect(gg, -0.22, 1.32, 0.15, 0.85, 0.04);     // legs
-    D.rect(gg, 0.07, 1.32, 0.15, 0.85, 0.04);
-    D.poly(gg, [[-0.24, 2.12], [0.24, 2.12], [0.3, 2.86], [-0.3, 2.86]]); // bronze torso
-    D.ell(gg, 0, 3.06, 0.2, 0.24);                 // winged helmet head
-    D.poly(gg, [[0.24, 2.78], [0.64, 3.28], [0.5, 3.38], [0.16, 2.86]]);  // raised arm holding Medusa head
-    D.ell(gg, 0.64, 3.16, 0.17, 0.2);              // Medusa's head
-    D.rect(gg, -0.52, 2.02, 0.12, 0.72, 0.03);     // sword hand
-  }, { w: 1.5, h: 3.55, name: 'perseus' });
+  // Left arch: Cellini's Verdigris-Bronze Perseus with winged helmet, curved sword & Medusa's snake-haired head!
+  const perseusPiece = (side) => P2.drawnPiece((gg, ink) => {
+    const brLight = '#54917e', brMid = '#345e52', brDark = '#1f3b33', gold = '#d6b25c';
+    const pw = side ? 0.64 : 0.96;
+    // Ornate white marble pedestal with dark bronze relief niche
+    gg.fillStyle = ink('#f2ead8'); D.rect(gg, -pw / 2, 0, pw, 1.32, 0.04);
+    gg.fillStyle = ink('#3b352d', 'print'); D.rect(gg, -pw * 0.28, 0.22, pw * 0.56, 0.84, 0.04);
+    gg.fillStyle = ink(gold, 'print'); D.ell(gg, 0, 0.64, pw * 0.14, 0.22);
+    // Fallen bronze Medusa body on cushion
+    gg.fillStyle = ink(brDark); D.ell(gg, 0, 1.38, 0.42, 0.16);
+    // Perseus legs & winged sandals
+    gg.fillStyle = ink(brMid); D.rect(gg, -0.24, 1.4, 0.16, 0.84, 0.05);
+    gg.fillStyle = ink(brLight); D.rect(gg, 0.06, 1.4, 0.16, 0.84, 0.05);
+    // Heroic bronze torso + golden baldric sash
+    gg.fillStyle = ink(brLight); D.poly(gg, [[-0.26, 2.18], [0.26, 2.18], [0.34, 2.94], [-0.34, 2.94]]);
+    gg.fillStyle = ink(gold, 'print'); D.poly(gg, [[-0.24, 2.92], [-0.12, 2.92], [0.22, 2.22], [0.1, 2.22]]);
+    // Right arm holding curved bronze harpe sword
+    gg.fillStyle = ink(brMid); D.rect(gg, -0.46, 2.16, 0.14, 0.72, 0.05);
+    gg.fillStyle = ink(brLight); D.poly(gg, [[-0.44, 2.2], [-0.62, 1.82], [-0.52, 1.78], [-0.36, 2.16]]);
+    // Left arm raised high holding Medusa's severed snake-haired head!
+    gg.fillStyle = ink(brLight); D.poly(gg, [[0.24, 2.86], [0.64, 3.34], [0.5, 3.44], [0.16, 2.92]]);
+    gg.fillStyle = ink(brDark); D.ell(gg, 0.64, 3.12, 0.19, 0.22);
+    gg.fillStyle = ink(brLight, 'print'); D.ell(gg, 0.64, 3.16, 0.11, 0.12);
+    // Perseus head + iconic winged helmet
+    gg.fillStyle = ink(brLight); D.ell(gg, 0, 3.14, 0.19, 0.22);
+    gg.fillStyle = ink(brDark); D.poly(gg, [[-0.24, 3.24], [0.24, 3.24], [0.18, 3.48], [-0.18, 3.48]]);
+    gg.fillStyle = ink(gold, 'print'); D.poly(gg, [[-0.22, 3.34], [-0.42, 3.52], [-0.18, 3.44]]);
+    gg.fillStyle = ink(gold, 'print'); D.poly(gg, [[0.22, 3.34], [0.42, 3.52], [0.18, 3.44]]);
+  }, { w: 1.6, h: 3.68, name: 'perseus' });
 
-  // Right arch: Giambologna's Marble Rape of the Sabine Women (spiraling 3-figure pyramid)
-  const sabinePts = P2.fromDrawing((gg) => {
-    const D = P2.draw2;
-    D.rect(gg, -0.52, 0, 1.04, 1.25, 0.04);        // marble plinth
-    D.ell(gg, 0, 1.55, 0.44, 0.36);                // crouching figure at base
-    D.poly(gg, [[-0.36, 1.72], [0.36, 1.72], [0.32, 2.72], [-0.32, 2.72]]); // standing captor
-    D.poly(gg, [[-0.24, 2.55], [0.36, 2.55], [0.18, 3.22], [-0.32, 3.1]]);  // lifted Sabine woman
-    D.poly(gg, [[-0.22, 3.08], [-0.48, 3.56], [-0.34, 3.62], [-0.1, 3.16]]); // outstretched skyward arm
-    D.ell(gg, 0.06, 3.3, 0.17, 0.19);
-  }, { w: 1.3, h: 3.72, name: 'sabine' });
+  // Right arch: Giambologna's Carrara White Marble Rape of the Sabine Women (3-figure spiraling pyramid!)
+  const sabinePiece = (side) => P2.drawnPiece((gg, ink) => {
+    const mLight = '#faf6ee', mMid = '#e6dccb', mShade = '#c6b9a2';
+    const pw = side ? 0.68 : 1.06;
+    gg.fillStyle = ink(mMid); D.rect(gg, -pw / 2, 0, pw, 1.24, 0.04);
+    gg.fillStyle = ink('#a89b84', 'print'); D.rect(gg, -pw * 0.3, 0.22, pw * 0.6, 0.78, 0.03);
+    // Figure 1 (base): crouching bearded elder
+    gg.fillStyle = ink(mShade); D.ell(gg, -0.06, 1.54, 0.42, 0.34);
+    gg.fillStyle = ink(mMid); D.ell(gg, -0.26, 1.82, 0.16, 0.18);
+    // Figure 2 (middle): striding muscular Roman captor
+    gg.fillStyle = ink(mMid); D.rect(gg, -0.32, 1.48, 0.2, 0.88, 0.06);
+    gg.fillStyle = ink(mLight); D.rect(gg, 0.12, 1.38, 0.2, 0.96, 0.06);
+    gg.fillStyle = ink(mLight); D.poly(gg, [[-0.3, 2.1], [0.32, 2.1], [0.36, 2.86], [-0.28, 2.86]]);
+    gg.fillStyle = ink(mMid); D.ell(gg, 0.18, 2.98, 0.17, 0.19);
+    // Figure 3 (top): lifted Sabine woman reaching skyward
+    gg.fillStyle = ink(mLight); D.poly(gg, [[-0.34, 2.68], [0.32, 2.74], [0.16, 3.34], [-0.3, 3.24]]);
+    gg.fillStyle = ink(mLight); D.poly(gg, [[-0.24, 3.16], [-0.52, 3.68], [-0.38, 3.74], [-0.1, 3.24]]);
+    gg.fillStyle = ink(mMid); D.ell(gg, -0.06, 3.44, 0.18, 0.2);
+  }, { w: 1.38, h: 3.84, name: 'sabine' });
 
-  // Center stairs flanking: Medici Marble Lions
-  const lionPts = P2.fromDrawing((gg) => {
-    const D = P2.draw2;
-    D.rect(gg, -0.44, 0, 0.88, 0.52, 0.04);        // low plinth
-    D.ell(gg, 0.04, 0.84, 0.38, 0.32);             // lion body
-    D.ell(gg, -0.22, 1.15, 0.24, 0.26);            // mane & head
-    D.ell(gg, -0.34, 0.62, 0.12, 0.12);            // marble sphere under paw
-  }, { w: 1.05, h: 1.52, name: 'medici-lion' });
+  // Center stairs flanking: Sculpted White Marble Medici Lions with flowing mane & Medici orb!
+  const lionPiece = (side) => P2.drawnPiece((gg, ink) => {
+    const mLight = '#faf5ea', mMid = '#e5dac6', mShade = '#c2b49a';
+    const pw = side ? 0.56 : 0.92;
+    gg.fillStyle = ink(mMid); D.rect(gg, -pw / 2, 0, pw, 0.52, 0.04);
+    gg.fillStyle = ink(mLight); D.ell(gg, 0.06, 0.84, 0.38, 0.3);          // lion haunches
+    gg.fillStyle = ink(mShade); D.ell(gg, -0.2, 1.12, 0.27, 0.29);         // sculpted mane
+    gg.fillStyle = ink(mLight); D.ell(gg, -0.24, 1.14, 0.17, 0.18);        // lion face
+    if (!side) { gg.fillStyle = ink('#786b58', 'print'); D.ell(gg, -0.28, 1.16, 0.03, 0.03); }
+    gg.fillStyle = ink(mLight); D.rect(gg, -0.36, 0.54, 0.14, 0.52, 0.05); // front leg
+    gg.fillStyle = ink('#dfd2b8'); D.ell(gg, -0.36, 0.62, 0.14, 0.14);     // Medici marble sphere under paw!
+  }, { w: 1.1, h: 1.56, name: 'medici-lion' });
 
-  // Center rear bay: Menelaus supporting Patroclus + flanking Roman matrons
-  const centerGrpPts = P2.fromDrawing((gg) => {
-    const D = P2.draw2;
-    D.rect(gg, -0.48, 0, 0.96, 0.96, 0.04);
-    D.poly(gg, [[-0.38, 0.94], [0.38, 0.94], [0.22, 2.38], [-0.26, 2.28]]);
-    D.ell(gg, 0.02, 2.55, 0.2, 0.22);
-  }, { w: 1.1, h: 2.88, name: 'menelaus' });
+  // Center rear bay: Menelaus supporting Patroclus + flanking draped Roman Matrons
+  const menelausPiece = (side) => P2.drawnPiece((gg, ink) => {
+    const mLight = '#f8f3e8', mMid = '#e2d7c2', mShade = '#bfb198';
+    const pw = side ? 0.62 : 0.98;
+    gg.fillStyle = ink(mMid); D.rect(gg, -pw / 2, 0, pw, 0.94, 0.04);
+    gg.fillStyle = ink(mShade); D.poly(gg, [[-0.4, 0.94], [0.22, 0.94], [0.1, 1.98], [-0.34, 1.88]]); // fallen Patroclus
+    gg.fillStyle = ink(mLight); D.poly(gg, [[-0.18, 0.94], [0.36, 0.94], [0.28, 2.42], [-0.14, 2.38]]); // standing Menelaus
+    gg.fillStyle = ink(mShade); D.ell(gg, 0.06, 2.6, 0.2, 0.24); // crested Greek helmet
+  }, { w: 1.16, h: 2.94, name: 'menelaus' });
 
-  const matronPts = P2.fromDrawing((gg) => {
-    const D = P2.draw2;
-    D.rect(gg, -0.34, 0, 0.68, 0.86, 0.04);
-    D.poly(gg, [[-0.24, 0.84], [0.24, 0.84], [0.18, 2.02], [-0.18, 2.02]]);
-    D.ell(gg, 0, 2.18, 0.15, 0.18);
-  }, { w: 0.82, h: 2.45, name: 'matron' });
+  const matronPiece = (side) => P2.drawnPiece((gg, ink) => {
+    const mLight = '#f7f2e6', mMid = '#e3d8c3', mShade = '#c4b69e';
+    const pw = side ? 0.46 : 0.7;
+    gg.fillStyle = ink(mMid); D.rect(gg, -pw / 2, 0, pw, 0.86, 0.04);
+    gg.fillStyle = ink(mLight); D.poly(gg, [[-0.25, 0.84], [0.25, 0.84], [0.19, 2.04], [-0.19, 2.04]]);
+    gg.fillStyle = ink(mShade, 'print'); D.rect(gg, -0.08, 0.92, 0.05, 1.04); D.rect(gg, 0.05, 0.92, 0.05, 1.04);
+    gg.fillStyle = ink(mLight); D.ell(gg, 0, 2.22, 0.16, 0.19);
+  }, { w: 0.84, h: 2.5, name: 'matron' });
 
   const loggiaStatues = new THREE.Group();
   // Facing Loggia from Piazza della Signoria: Perseus stands in the LEFT arch (toward Palazzo Vecchio), Sabine Women in the RIGHT arch!
-  const perseus = makeCross(perseusPts, paintBronzeStatue, 20);
+  const perseus = makeLayered(perseusPiece(false), perseusPiece(true), 20);
   perseus.position.set(-w / 3 + 0.1, 0.1, d / 2 - 1.35);
-  const sabine = makeCross(sabinePts, paintMarbleStatue, 24);
+  const sabine = makeLayered(sabinePiece(false), sabinePiece(true), 24);
   sabine.position.set(w / 3 - 0.1, 0.1, d / 2 - 1.35);
-  const lionL = makeCross(lionPts, paintMarbleStatue, 28);
+  const lionL = makeLayered(lionPiece(false), lionPiece(true), 28);
   lionL.position.set(2.15, 0.04, d / 2 + 0.42);
-  const lionR = makeCross(lionPts, paintMarbleStatue, 30);
+  const lionR = makeLayered(lionPiece(false), lionPiece(true), 30);
   lionR.position.set(-2.15, 0.04, d / 2 + 0.42);
-  const menelaus = makeCross(centerGrpPts, paintMarbleStatue, 32);
+  const menelaus = makeLayered(menelausPiece(false), menelausPiece(true), 32);
   menelaus.position.set(0, 0.1, -d / 2 + 1.45);
-  const matL = makeCross(matronPts, paintMarbleStatue, 34);
+  const matL = makeLayered(matronPiece(false), matronPiece(true), 34);
   matL.position.set(2.2, 0.1, -d / 2 + 1.25);
-  const matR = makeCross(matronPts, paintMarbleStatue, 36);
+  const matR = makeLayered(matronPiece(false), matronPiece(true), 36);
   matR.position.set(-2.2, 0.1, -d / 2 + 1.25);
   loggiaStatues.add(perseus, sabine, lionL, lionR, menelaus, matL, matR);
 
@@ -742,88 +788,119 @@ export function buildLoggiaDeiLanzi({ paper, w = 16.8, d = 6.0, h = 6.2, seed = 
 }
 
 /**
- * Fountain of Neptune (Fontana del Nettuno) — upgraded with stepped octagonal Carrara marble basin,
- * central giant white marble Neptune on shell chariot with sea-horses, and 4 verdigris-bronze river gods & nymphs around the rim!
+ * Fountain of Neptune (Fontana del Nettuno) — flicker-free recessed turquoise basin with raised octagonal marble rim,
+ * hero-grade hand-illustrated white marble Neptune (Il Biancone) on shell chariot with sea-horses,
+ * and 4 richly detailed verdigris-bronze river gods & sea nymphs perched on the rim!
  */
 export function buildNeptuneFountain({ paper, seed = 980 }) {
   const g = new THREE.Group();
-  const baseOpts = { paper, thickness: 0.07, edgeWidth: 0.045, back: 'mirror', pxPerUnit: 52, effects: 1 };
+  const D = P2.draw2;
+  const baseOpts = { paper, thickness: 0.068, edgeWidth: 0.042, back: 'mirror', contact: null, pxPerUnit: 64 };
 
-  // Stepped octagonal Carrara marble basin + turquoise water surface + central rocky pedestal
+  // 1. Stepped octagonal marble base (top y = 0.24) + inner basin floor (top y = 0.72)
+  //    Water surface sits cleanly at y = 0.80 (top y = 0.82) — 0.10 full units ABOVE basin floor (ZERO Z-fighting!)
   const stepMesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(3.15, 3.3, 0.24, 8),
+    new THREE.CylinderGeometry(3.2, 3.36, 0.24, 8),
     new THREE.MeshLambertMaterial({ color: '#ddd2bc' }),
   );
   stepMesh.position.y = 0.12; stepMesh.receiveShadow = true;
 
   const basin = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.75, 2.9, 0.72, 8),
-    new THREE.MeshLambertMaterial({ color: '#ece3d0' }),
+    new THREE.CylinderGeometry(2.78, 2.94, 0.48, 8),
+    new THREE.MeshLambertMaterial({ color: '#e6dcc8' }),
   );
   basin.position.y = 0.48; basin.castShadow = basin.receiveShadow = true;
 
+  // Raised octagonal white Carrara marble rim collar surrounding the water (8 separate non-overlapping bevel bars)
+  const rimMat = new THREE.MeshLambertMaterial({ color: '#f2ead9' });
+  const rimGroup = new THREE.Group();
+  const rimR = 2.66;
+  const sideLen = 2 * rimR * Math.sin(Math.PI / 8) + 0.14;
+  for (let i = 0; i < 8; i++) {
+    const a = (i + 0.5) * (Math.PI / 4);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(sideLen, 0.2, 0.28), rimMat);
+    bar.position.set(Math.sin(a) * (rimR * Math.cos(Math.PI / 8)), 0.82, Math.cos(a) * (rimR * Math.cos(Math.PI / 8)));
+    bar.rotation.y = a;
+    bar.castShadow = bar.receiveShadow = true;
+    rimGroup.add(bar);
+  }
+
+  // Flicker-free turquoise water surface (sits cleanly inside rimGroup at y = 0.80, well above basin top y = 0.72!)
   const waterM = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.42, 2.42, 0.08, 8),
-    new THREE.MeshLambertMaterial({ color: '#5f9e95' }),
+    new THREE.CylinderGeometry(2.44, 2.44, 0.04, 8),
+    new THREE.MeshLambertMaterial({ color: '#589b92', polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
   );
-  waterM.position.y = 0.8;
+  waterM.position.y = 0.80;
 
   const chariotBase = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.92, 1.15, 0.62, 8),
-    new THREE.MeshLambertMaterial({ color: '#e2d7c2' }),
+    new THREE.CylinderGeometry(0.94, 1.16, 0.58, 8),
+    new THREE.MeshLambertMaterial({ color: '#e6dcc8' }),
   );
-  chariotBase.position.y = 1.04; chariotBase.castShadow = true;
+  chariotBase.position.y = 1.06; chariotBase.castShadow = true;
 
-  // Central giant white marble Neptune (Il Biancone) flanked by sea-horses & tritons
-  const neptunePts = P2.fromDrawing((gg) => {
-    const D = P2.draw2;
-    D.ell(gg, -0.78, 0.56, 0.34, 0.42);            // left rearing marble sea-horse
-    D.ell(gg, 0.78, 0.56, 0.34, 0.42);             // right rearing marble sea-horse
-    D.rect(gg, -0.56, 0, 1.12, 0.55, 0.08);        // shell chariot rim
-    D.rect(gg, -0.26, 0.5, 0.19, 0.92, 0.05);      // Neptune legs
-    D.rect(gg, 0.07, 0.5, 0.19, 0.92, 0.05);
-    D.poly(gg, [[-0.32, 1.38], [0.32, 1.38], [0.42, 2.28], [-0.42, 2.28]]); // heroic torso
-    D.rect(gg, -0.52, 1.48, 0.16, 0.74, 0.05);
-    D.rect(gg, 0.36, 1.46, 0.16, 0.76, 0.05);
-    D.ell(gg, 0, 2.52, 0.25, 0.28);                // bearded head
-    D.poly(gg, [[-0.22, 2.74], [-0.12, 2.9], [0, 2.76], [0.12, 2.9], [0.22, 2.74]]); // crown
-  }, { w: 2.35, h: 3.05, name: 'neptune' });
+  // 2. Hero-grade hand-illustrated White Marble Neptune (Il Biancone) + rearing sea-horses + golden crown
+  const neptunePiece = (side) => P2.drawnPiece((gg, ink) => {
+    const mLight = '#faf6ee', mMid = '#e6dccb', mShade = '#c4b7a0', gold = '#d8b454';
+    // Rearing marble sea-horses flanking the shell chariot
+    gg.fillStyle = ink(mMid); D.ell(gg, -0.82, 0.58, 0.34, 0.42);
+    gg.fillStyle = ink(mLight); D.ell(gg, -0.86, 0.94, 0.18, 0.22);
+    gg.fillStyle = ink(mMid); D.ell(gg, 0.82, 0.58, 0.34, 0.42);
+    gg.fillStyle = ink(mLight); D.ell(gg, 0.86, 0.94, 0.18, 0.22);
+    // Scallop-shell chariot rim
+    gg.fillStyle = ink(mMid); D.rect(gg, -0.58, 0, 1.16, 0.54, 0.08);
+    gg.fillStyle = ink(mShade, 'print'); D.rect(gg, -0.44, 0.12, 0.88, 0.08);
+    // Neptune muscular legs & sea-cloak drapery
+    gg.fillStyle = ink(mLight); D.rect(gg, -0.27, 0.5, 0.2, 0.94, 0.06);
+    gg.fillStyle = ink(mLight); D.rect(gg, 0.07, 0.5, 0.2, 0.94, 0.06);
+    gg.fillStyle = ink(mMid); D.poly(gg, [[-0.36, 1.38], [0.36, 1.38], [0.44, 2.34], [-0.44, 2.34]]);
+    gg.fillStyle = ink(mLight); D.poly(gg, [[-0.3, 1.46], [0.3, 1.46], [0.38, 2.32], [-0.38, 2.32]]);
+    gg.fillStyle = ink(mShade, 'print'); D.rect(gg, -0.26, 2.02, 0.52, 0.05);
+    // Arms + scepter
+    gg.fillStyle = ink(mLight); D.rect(gg, -0.54, 1.48, 0.16, 0.78, 0.05);
+    gg.fillStyle = ink(mLight); D.rect(gg, 0.38, 1.48, 0.16, 0.78, 0.05);
+    gg.fillStyle = ink(gold, 'print'); D.rect(gg, -0.62, 1.36, 0.07, 1.12, 0.02);
+    // Sculpted bearded Neptune face + golden crown!
+    gg.fillStyle = ink(mMid); D.ell(gg, 0, 2.58, 0.28, 0.3);
+    gg.fillStyle = ink(mLight); D.ell(gg, 0, 2.6, 0.22, 0.22);
+    gg.fillStyle = ink(mShade, 'print'); D.ell(gg, 0, 2.44, 0.18, 0.14); // full marble beard
+    if (!side) {
+      gg.fillStyle = ink('#786c5c', 'print');
+      D.ell(gg, -0.08, 2.63, 0.03, 0.03); D.ell(gg, 0.08, 2.63, 0.03, 0.03);
+    }
+    gg.fillStyle = ink(gold); D.poly(gg, [[-0.24, 2.78], [-0.14, 2.98], [0, 2.82], [0.14, 2.98], [0.24, 2.78]]);
+  }, { w: 2.42, h: 3.12, name: 'neptune' });
 
-  const marblePaint = (P) => {
-    P.gradient('#faf5ea', '#d6cab4', 0.5);
-    P.innerShade(PAL.ink, { alpha: 0.24, blurPx: 5 });
-  };
-  const s1 = makeCard(neptunePts, { ...baseOpts, seed: seed + 1, paint: marblePaint });
-  const s2 = makeCard(neptunePts, { ...baseOpts, seed: seed + 2, paint: marblePaint });
+  const npF = neptunePiece(false), npS = neptunePiece(true);
+  const s1 = makeCard(npF[0], { ...baseOpts, seed: seed + 1, paint: npF[1] });
+  const s2 = makeCard(npS[0], { ...baseOpts, seed: seed + 2, paint: npS[1] });
   s2.rotation.y = Math.PI / 2;
-  const statGrp = new THREE.Group(); statGrp.position.y = 1.26; statGrp.add(s1, s2);
+  const statGrp = new THREE.Group(); statGrp.position.y = 1.28; statGrp.add(s1, s2);
 
-  // 4 Verdigris-Bronze reclining Sea Nymphs / River Gods perched on the octagonal rim (iconic Photo 3 detail!)
-  const bronzePts = P2.fromDrawing((gg) => {
-    const D = P2.draw2;
-    D.rect(gg, -0.34, 0, 0.68, 0.38, 0.06);        // bronze cartouche base
-    D.ell(gg, 0.04, 0.58, 0.36, 0.24);             // reclining figure torso
-    D.ell(gg, -0.18, 0.92, 0.16, 0.18);            // head
-    D.poly(gg, [[0.14, 0.66], [0.46, 1.05], [0.34, 1.12], [0.06, 0.72]]); // raised arm with shell/horn
-  }, { w: 1.05, h: 1.22, name: 'bronze-nymph' });
-  const bronzePaint = (P) => {
-    P.gradient('#4f917f', '#254a40', 0.5);
-    P.innerShade(PAL.ink, { alpha: 0.28, blurPx: 5 });
-  };
+  // 3. 4 Hand-illustrated Verdigris-Bronze River Gods & Sea Nymphs on the octagonal rim
+  const nymphPiece = (side) => P2.drawnPiece((gg, ink) => {
+    const brHi = '#5ca38f', brMid = '#36695c', brDark = '#1d3c34';
+    gg.fillStyle = ink(brDark); D.rect(gg, -0.36, 0, 0.72, 0.4, 0.06);     // dark bronze cartouche base
+    gg.fillStyle = ink('#e5dbc7', 'print'); D.ell(gg, 0, 0.2, 0.16, 0.13); // marble shell medallion
+    gg.fillStyle = ink(brHi); D.ell(gg, 0.04, 0.6, 0.38, 0.24);            // reclining patina figure
+    gg.fillStyle = ink(brMid); D.ell(gg, -0.18, 0.94, 0.17, 0.19);         // head
+    if (!side) { gg.fillStyle = ink('#152b25', 'print'); D.ell(gg, -0.22, 0.96, 0.028, 0.028); }
+    gg.fillStyle = ink(brHi); D.poly(gg, [[0.14, 0.68], [0.48, 1.1], [0.34, 1.18], [0.06, 0.74]]); // raised conch arm
+  }, { w: 1.1, h: 1.28, name: 'bronze-nymph' });
+  const nyF = nymphPiece(false), nyS = nymphPiece(true);
   const rimBronzes = new THREE.Group();
   for (let i = 0; i < 4; i++) {
     const ang = (i * Math.PI) / 2 + Math.PI / 4;
     const bg = new THREE.Group();
-    bg.position.set(Math.cos(ang) * 2.55, 0.78, Math.sin(ang) * 2.55);
+    bg.position.set(Math.cos(ang) * 2.58, 0.88, Math.sin(ang) * 2.58);
     bg.rotation.y = -ang + Math.PI / 2;
-    const b1 = makeCard(bronzePts, { ...baseOpts, seed: seed + 10 + i * 2, paint: bronzePaint });
-    const b2 = makeCard(bronzePts, { ...baseOpts, seed: seed + 11 + i * 2, paint: bronzePaint });
+    const b1 = makeCard(nyF[0], { ...baseOpts, seed: seed + 10 + i * 2, paint: nyF[1] });
+    const b2 = makeCard(nyS[0], { ...baseOpts, seed: seed + 11 + i * 2, paint: nyS[1] });
     b2.rotation.y = Math.PI / 2;
     bg.add(b1, b2);
     rimBronzes.add(bg);
   }
 
-  g.add(stepMesh, basin, waterM, chariotBase, statGrp, rimBronzes);
+  g.add(stepMesh, basin, rimGroup, waterM, chariotBase, statGrp, rimBronzes);
   g.userData.follow = (p) => {
     const vis = p > 0.02;
     g.visible = vis;
@@ -832,8 +909,9 @@ export function buildNeptuneFountain({ paper, seed = 980 }) {
     const eS = sm5(0.38, 0.96, p);
     stepMesh.scale.y = 0.05 + 0.95 * eB;
     basin.scale.y = 0.05 + 0.95 * eB;
+    rimGroup.scale.y = 0.05 + 0.95 * eB;
     chariotBase.scale.y = 0.05 + 0.95 * eB;
-    waterM.visible = eB > 0.4;
+    waterM.visible = eB > 0.45;
     statGrp.visible = eS > 0.02;
     statGrp.scale.y = 0.05 + 0.95 * eS;
     statGrp.rotation.x = -(1 - eS) * 0.85;
@@ -845,40 +923,40 @@ export function buildNeptuneFountain({ paper, seed = 980 }) {
 }
 
 /**
- * Equestrian Statue of Cosimo I de' Medici (Giambologna, verdigris bronze on tall white marble pedestal)
+ * Equestrian Statue of Cosimo I de' Medici (Giambologna) — hero-grade hand-illustrated verdigris-bronze
+ * prancing warhorse & armored Renaissance duke on a tall white marble pedestal with bronze relief plaque!
  */
 export function buildCosimoStatue({ paper, seed = 995 }) {
   const g = new THREE.Group();
-  const baseOpts = { paper, thickness: 0.065, edgeWidth: 0.04, back: 'mirror', pxPerUnit: 56, effects: 1 };
+  const D = P2.draw2;
+  const baseOpts = { paper, thickness: 0.068, edgeWidth: 0.042, back: 'mirror', contact: null, pxPerUnit: 64 };
 
-  const horsePts = P2.fromDrawing((gg) => {
-    const D = P2.draw2;
-    D.rect(gg, -0.78, 0, 1.56, 1.48, 0.05);        // tall marble pedestal
-    // Prancing bronze horse
-    D.rect(gg, -0.52, 1.44, 0.14, 0.72, 0.04);     // rear leg
-    D.rect(gg, 0.36, 1.44, 0.14, 0.72, 0.04);      // front standing leg
-    D.poly(gg, [[0.42, 1.98], [0.76, 1.76], [0.68, 1.66], [0.36, 1.88]]); // raised foreleg
-    D.ell(gg, -0.04, 2.26, 0.62, 0.32);            // horse barrel
-    D.poly(gg, [[0.38, 2.38], [0.78, 2.86], [0.56, 2.94], [0.22, 2.48]]); // arched neck & head
-    D.poly(gg, [[-0.58, 2.32], [-0.82, 1.82], [-0.68, 1.78], [-0.46, 2.22]]); // tail
-    // Armored Cosimo I rider on horseback
-    D.poly(gg, [[-0.22, 2.48], [0.24, 2.48], [0.28, 3.16], [-0.24, 3.16]]);
-    D.ell(gg, 0.02, 3.36, 0.18, 0.2);
-  }, { w: 1.82, h: 3.68, name: 'cosimo' });
+  const cosimoPiece = (side) => P2.drawnPiece((gg, ink) => {
+    const brHi = '#599886', brMid = '#366559', brDark = '#214038', gold = '#d8b454';
+    const pw = side ? 0.94 : 1.56;
+    // Tall Carrara marble pedestal with bronze relief plaque
+    gg.fillStyle = ink('#f2ead9'); D.rect(gg, -pw / 2, 0, pw, 1.48, 0.05);
+    gg.fillStyle = ink('#faf5ea', 'print'); D.rect(gg, -pw / 2 - 0.05, 1.34, pw + 0.1, 0.16, 0.03);
+    gg.fillStyle = ink(brDark, 'print'); D.rect(gg, -pw * 0.34, 0.34, pw * 0.68, 0.72, 0.04);
+    gg.fillStyle = ink(gold, 'print'); D.rect(gg, -pw * 0.24, 0.56, pw * 0.48, 0.24, 0.02);
+    // Prancing verdigris-bronze warhorse
+    gg.fillStyle = ink(brDark); D.rect(gg, -0.52, 1.44, 0.15, 0.74, 0.04);
+    gg.fillStyle = ink(brMid); D.rect(gg, 0.36, 1.44, 0.15, 0.74, 0.04);
+    gg.fillStyle = ink(brHi); D.poly(gg, [[0.42, 2.0], [0.78, 1.76], [0.7, 1.66], [0.36, 1.9]]); // raised foreleg
+    gg.fillStyle = ink(brMid); D.ell(gg, -0.04, 2.28, 0.64, 0.34);                               // horse barrel
+    gg.fillStyle = ink(brHi); D.poly(gg, [[0.38, 2.38], [0.8, 2.88], [0.58, 2.96], [0.22, 2.48]]); // arched neck & head
+    gg.fillStyle = ink(brDark); D.poly(gg, [[-0.58, 2.34], [-0.84, 1.82], [-0.7, 1.78], [-0.46, 2.24]]); // tail
+    gg.fillStyle = ink(gold, 'print'); D.rect(gg, -0.22, 2.22, 0.44, 0.24, 0.04);                // gilded saddle cloth
+    // Armored Cosimo I de' Medici with cuirass, commander's baton & bearded head
+    gg.fillStyle = ink(brHi); D.poly(gg, [[-0.22, 2.48], [0.24, 2.48], [0.3, 3.18], [-0.26, 3.18]]);
+    gg.fillStyle = ink(gold, 'print'); D.rect(gg, -0.22, 2.74, 0.44, 0.08);
+    gg.fillStyle = ink(brHi); D.ell(gg, 0.02, 3.4, 0.19, 0.22);
+    if (!side) { gg.fillStyle = ink('#152b25', 'print'); D.ell(gg, 0.08, 3.42, 0.03, 0.03); }
+  }, { w: 1.88, h: 3.74, name: 'cosimo' });
 
-  const paintCosimo = (P) => {
-    const { box, g: gg } = P;
-    P.gradient('#498070', '#234239', 0.5);
-    const ph = box.h * 0.4;
-    gg.fillStyle = '#f2ead9';
-    gg.fillRect(box.x0, box.y0, box.w, ph);
-    gg.fillStyle = '#c4b69a';
-    gg.fillRect(box.x0 + box.w * 0.18, box.y0 + ph * 0.24, box.w * 0.64, ph * 0.48);
-    P.innerShade(PAL.ink, { alpha: 0.26, blurPx: 5 });
-  };
-
-  const c1 = makeCard(horsePts, { ...baseOpts, seed: seed + 1, paint: paintCosimo });
-  const c2 = makeCard(horsePts, { ...baseOpts, seed: seed + 2, paint: paintCosimo });
+  const cf = cosimoPiece(false), cs = cosimoPiece(true);
+  const c1 = makeCard(cf[0], { ...baseOpts, seed: seed + 1, paint: cf[1] });
+  const c2 = makeCard(cs[0], { ...baseOpts, seed: seed + 2, paint: cs[1] });
   c2.rotation.y = Math.PI / 2;
   g.add(c1, c2);
 
