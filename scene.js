@@ -402,8 +402,88 @@ const pool = createMaterialPool(H);
   revealItems.push({ h: hNeptune, x: nfX, z: nfZ, isBridgeDeck: false, target: 0, flipT: -9, jit: -0.02 });
 }
 
-// ---- 5. Surrounding Florence Buildings (Clip-Free Inward Origami Houses!) -----------------------------
+// ---- 5. Surrounding Florence Buildings (Exact Blueprint-Inscribed Pop-Up Houses!) ---------------------
 if (!flags.TEST) {
+  // Slice-intersect any concave / L-shaped / irregular building ring into sub-boxes strictly INSIDE its blueprint
+  const sliceIntervalsUV = (polyUV, uVal) => {
+    const vs = [];
+    for (let i = 0, n = polyUV.length; i < n; i++) {
+      const [u1, v1] = polyUV[i];
+      const [u2, v2] = polyUV[(i + 1) % n];
+      if ((u1 <= uVal && uVal < u2) || (u2 <= uVal && uVal < u1)) {
+        vs.push(v1 + ((uVal - u1) / (u2 - u1)) * (v2 - v1));
+      }
+    }
+    vs.sort((a, b) => a - b);
+    const ivs = [];
+    for (let i = 0; i + 1 < vs.length; i += 2) ivs.push([vs[i], vs[i + 1]]);
+    return ivs;
+  };
+
+  const decomposeBuildingOBB = (b, cx, cz, L, W, axX, axZ) => {
+    const vx = -axZ, vz = axX;
+    const ring = (b.ring || []).map(toXZ);
+    if (ring.length < 3) return [[0, 0, L * 0.96, W * 0.96]];
+    const polyUV = ring.map(([px, pz]) => [
+      (px - cx) * axX + (pz - cz) * axZ,
+      (px - cx) * vx + (pz - cz) * vz,
+    ]);
+    const fill = b.obb?.fill ?? 1.0;
+    if (
+      fill >= 0.84 &&
+      pointInPoly(-L * 0.42, -W * 0.42, polyUV) &&
+      pointInPoly(L * 0.42, -W * 0.42, polyUV) &&
+      pointInPoly(L * 0.42, W * 0.42, polyUV) &&
+      pointInPoly(-L * 0.42, W * 0.42, polyUV)
+    ) {
+      return [[0, 0, L * 0.96, W * 0.96]];
+    }
+
+    const nStrips = Math.max(2, Math.min(6, Math.round(L / 4.6)));
+    const du = L / nStrips;
+    const raw = [];
+    for (let i = 0; i < nStrips; i++) {
+      const u0 = -L / 2 + i * du, u1 = u0 + du;
+      let cur = sliceIntervalsUV(polyUV, u0 + du * 0.2);
+      for (const f of [0.5, 0.8]) {
+        const nxt = sliceIntervalsUV(polyUV, u0 + du * f);
+        const inter = [];
+        for (const [a0, a1] of cur) {
+          for (const [b0, b1] of nxt) {
+            const lo = Math.max(a0, b0), hi = Math.min(a1, b1);
+            if (hi - lo >= 1.35) inter.push([lo, hi]);
+          }
+        }
+        cur = inter;
+      }
+      for (const [v0, v1] of cur) raw.push([u0, u1, v0, v1]);
+    }
+
+    const merged = [];
+    for (const bx of raw) {
+      const prev = merged[merged.length - 1];
+      if (
+        prev &&
+        Math.abs(prev[1] - bx[0]) < 1e-4 &&
+        Math.abs(prev[2] - bx[2]) < 0.95 &&
+        Math.abs(prev[3] - bx[3]) < 0.95
+      ) {
+        prev[1] = bx[1];
+        prev[2] = Math.max(prev[2], bx[2]);
+        prev[3] = Math.min(prev[3], bx[3]);
+      } else {
+        merged.push(bx);
+      }
+    }
+
+    const out = [];
+    for (const [u0, u1, v0, v1] of merged) {
+      const bw = (u1 - u0) * 0.96, bd = (v1 - v0) * 0.96;
+      if (bw >= 1.35 && bd >= 1.35) out.push([(u0 + u1) / 2, (v0 + v1) / 2, bw, bd]);
+    }
+    return out;
+  };
+
   let bSeed = 100;
   for (const b of DATA.buildings || []) {
     // Register CLOSED perimeter collision walls for smooth sliding along EVERY real building facade
@@ -432,27 +512,30 @@ if (!flags.TEST) {
 
     const levels = b.lv ? Math.max(2, Math.min(7, b.lv)) : (isTower ? 6.0 : 3.5);
     const wallH = levels * (isTower ? 1.38 : 1.25);
-    const roofH = isTower ? 1.25 : Math.min(1.85, Math.max(0.85, Math.min(L, W) * 0.24));
 
     const axX = obb.ax[0], axZ = -obb.ax[1];
+    const vx = -axZ, vz = axX;
     let yaw = Math.atan2(-axZ, axX);
     if (Math.cos(yaw) < 0) yaw += Math.PI;
 
     const wallMat = isTower ? pool.towerMat : (isChurch ? pool.churchMat : pool.walls[bSeed % pool.walls.length]);
     const roofMat = pool.roofs[(bSeed + 1) % pool.roofs.length];
-
-    // Classic 90° pop-up book box-fold house (front wall hinged at footprint front edge)
-    const w = L * 0.96, d = W * 0.96;
-    const node = buildOrigamiHouse({ w, d, wallH, roofH, wallMat, roofMat, overhang: 0.18 });
     const nx = Math.sin(yaw), nz = Math.cos(yaw);
-    const placeX = cx + nx * (d * 0.5);
-    const placeZ = cz + nz * (d * 0.5);
-    const h = H.popup(null, null, {
-      node, height: wallH + roofH, x: placeX, z: placeZ, yaw, level: true, sight: true,
-    });
-    if (!isTower && !isChurch && bSeed % 2 === 0) H.glowing(h.group);
 
-    revealItems.push({ h, x: cx, z: cz, isBridgeDeck: false, target: 0, flipT: -9, jit: (rnd() - 0.5) * 0.08 });
+    const subBoxes = decomposeBuildingOBB(b, cx, cz, L, W, axX, axZ);
+    for (const [um, vm, w, d] of subBoxes) {
+      const subCx = cx + um * axX + vm * vx;
+      const subCz = cz + um * axZ + vm * vz;
+      const roofH = isTower ? 1.25 : Math.min(1.85, Math.max(0.78, Math.min(w, d) * 0.24));
+      const node = buildOrigamiHouse({ w, d, wallH, roofH, wallMat, roofMat, overhang: 0.16 });
+      const placeX = subCx + nx * (d * 0.5);
+      const placeZ = subCz + nz * (d * 0.5);
+      const h = H.popup(null, null, {
+        node, height: wallH + roofH, x: placeX, z: placeZ, yaw, level: true, sight: true,
+      });
+      if (!isTower && !isChurch && bSeed % 2 === 0) H.glowing(h.group);
+      revealItems.push({ h, x: subCx, z: subCz, isBridgeDeck: false, target: 0, flipT: -9, jit: (rnd() - 0.5) * 0.08 });
+    }
     bSeed++;
   }
 
