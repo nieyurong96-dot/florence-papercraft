@@ -10,11 +10,14 @@ import * as P2 from 'papercraft/lib/paperkit-2d.js';
 import { createLife } from 'papercraft/lib/paper-life.js';
 import { createHarness, MOODS } from './harness.js?v=15';
 import {
-  PAL, CHARACTER_ROSTER, createMaterialPool, buildOrigamiHouse, createTreeLibrary,
+  PAL, CHARACTER_ROSTER, createMaterialPool, buildOrigamiHouse, createTreeLibrary, createStreetLampLibrary,
   buildCharacterDoll, buildPonteVecchio, buildPalazzoVecchio,
   buildLoggiaDeiLanzi, buildNeptuneFountain, buildCosimoStatue, buildStreetSign,
-} from './florence-kit.js?v=20';
+  buildRiversideCafe, buildRiversideParapet, buildArnoBoat, buildTrattoriaStorefront, buildNpcDoll,
+  addSnowCap,
+} from './florence-kit.js?v=48';
 
+if (new URLSearchParams(location.search).has('shot')) document.body.classList.add('shot-mode');
 const DATA = await fetch('./data/florence-scene.json?v=10').then((r) => r.json());
 const S = 0.45; // 1 real metre -> 0.45 world units (480m -> 216 units)
 const toXZ = ([x, y]) => [x * S, -y * S];
@@ -57,6 +60,32 @@ const onScenicPromenade = (x, z, halfW = 1.45) => distToPolyline(x, z, SCENIC_RO
 
 const FLORENCE_MOODS = {
   ...MOODS,
+  // Balanced Golden-Hour Florence Sunset: built on the clean Daylight base, slightly richer warm golden sunlight,
+  // gentle directional long shadows, and flowing sunlit Arno River shimmer.
+  sunset: {
+    key: '#ffb868', ki: 3.75, dir: [-0.91, 0.36, 0.35],
+    fill: '#dec6be', fi: 0.80,
+    sky: '#ffdeba', skyG: '#a6856c', si: 0.48,
+    leak: '#b46234', glow: 0.50, lamp: 1.9,
+    post: {
+      exposure: 1.00, tint: [1.04, 0.99, 0.94], saturation: 1.09,
+      haze: '#e5c69e', hazeStart: 46, hazeEnd: 122, hazeAmount: 0.24,
+      vignette: 0.06, vignetteColor: '#42291c', shadowTint: '#78626e',
+    },
+  },
+  snow: {
+    // Northern Heavy-Snow Florence Winter: crisp luminous silver-blue sky, soft periwinkle powder shadows,
+    // cozy warm amber windows & glowing Florentine streetlamps against thick fallen snow!
+    key: '#eef5ff', ki: 3.05, dir: [-0.72, 0.84, 0.56],
+    fill: '#c2d6ec', fi: 1.06,
+    sky: '#e8f1fb', skyG: '#b8c8da', si: 0.66,
+    leak: '#7c96b8', glow: 0.65, lamp: 2.5,
+    post: {
+      exposure: 1.02, tint: [0.95, 0.99, 1.06], saturation: 0.92,
+      haze: '#dbe6f2', hazeStart: 36, hazeEnd: 108, hazeAmount: 0.34,
+      vignette: 0.06, vignetteColor: '#3a4f68', shadowTint: '#7a94b8',
+    },
+  },
   golden: {
     ...MOODS.golden,
     leak: '#8c4c28',
@@ -85,6 +114,7 @@ const H = createHarness({
     focusBand: 0.44, ramp: 0.34, maxBlur: 10, greenDesat: 0.2,
   },
   moods: FLORENCE_MOODS,
+  mood: 'sunset',
   play: true,
   roam: true,
   autoOpen: false,
@@ -309,6 +339,207 @@ H.printGround(({ g, ppu, X, Z, rnd: grnd, washes, torn, water }) => {
   g.stroke();
 }, { ppu: 15, seed: 31 });
 
+// ---- 1b. Flowing Sunlit-Gold Arno River Layer (receives real shadows, fades in cleanly in Sunset mood) -
+let arnoGoldMat = null;
+let arnoGoldTex = null;
+if (DATA.water && DATA.water[0] && DATA.water[0][0]) {
+  const riverXZ = DATA.water[0][0].map(toXZ);
+  const shape = new H.THREE.Shape();
+  riverXZ.forEach(([x, z], i) => (i === 0 ? shape.moveTo(x, -z) : shape.lineTo(x, -z)));
+  shape.closePath();
+
+  // Seamless-X flowing golden shimmer: warm olive-bronze banks -> luminous honey-gold central sun channel
+  const rc = document.createElement('canvas');
+  rc.width = 512; rc.height = 512;
+  const rg = rc.getContext('2d');
+  const gr = rg.createLinearGradient(0, 0, 0, 512);
+  gr.addColorStop(0.0, '#444232');
+  gr.addColorStop(0.20, '#7c6238');
+  gr.addColorStop(0.38, '#c6923c');
+  gr.addColorStop(0.50, '#f5cc68');
+  gr.addColorStop(0.62, '#c6923c');
+  gr.addColorStop(0.80, '#7c6238');
+  gr.addColorStop(1.0, '#444232');
+  rg.fillStyle = gr;
+  rg.fillRect(0, 0, 512, 512);
+  // Seamless horizontal sunlit water ripples flowing along the Arno
+  const sRnd = P2.rng(777);
+  for (let i = 0; i < 460; i++) {
+    const sx = sRnd() * 512;
+    const band = (sRnd() + sRnd()) * 0.5;
+    const sy = 56 + band * 400;
+    const centerBias = 1 - Math.min(1, Math.abs(band - 0.5) * 2.2);
+    const sw = 12 + sRnd() * (34 + 30 * centerBias);
+    const sh = 1.4 + sRnd() * 2.6;
+    const col = i % 4 === 0
+      ? `rgba(255, 246, 198, ${(0.22 + 0.50 * centerBias).toFixed(2)})`
+      : (i % 4 === 1
+        ? `rgba(248, 206, 108, ${(0.18 + 0.40 * centerBias).toFixed(2)})`
+        : `rgba(74, 56, 30, ${(0.18 + 0.22 * (1 - centerBias)).toFixed(2)})`);
+    rg.fillStyle = col;
+    rg.fillRect(sx, sy, sw, sh);
+    if (sx + sw > 512) rg.fillRect(sx - 512, sy, sw, sh);
+  }
+  arnoGoldTex = new H.THREE.CanvasTexture(rc);
+  arnoGoldTex.colorSpace = H.THREE.SRGBColorSpace;
+  arnoGoldTex.wrapS = H.THREE.RepeatWrapping;
+  arnoGoldTex.wrapT = H.THREE.ClampToEdgeWrapping;
+
+  const geo = new H.THREE.ShapeGeometry(shape);
+  geo.rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position;
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < pos.count; i++) {
+    const wx = pos.getX(i), wz = pos.getZ(i);
+    const rx = wx - PV_CENTER[0], rz = wz - PV_CENTER[1];
+    const along = (rx * pvNorm[0] + rz * pvNorm[1]) / 42;
+    const across = 0.5 + (rx * pvDir[0] + rz * pvDir[1]) / 48;
+    uv.setXY(i, along, Math.max(0.01, Math.min(0.99, across)));
+  }
+  uv.needsUpdate = true;
+
+  arnoGoldMat = new H.THREE.MeshStandardMaterial({
+    map: arnoGoldTex,
+    emissiveMap: arnoGoldTex,
+    emissive: new H.THREE.Color('#d89f3c'),
+    emissiveIntensity: 0.28,
+    roughness: 0.30,
+    metalness: 0.14,
+    transparent: true,
+    opacity: 0.68,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const arnoGoldMesh = new H.THREE.Mesh(geo, arnoGoldMat);
+  arnoGoldMesh.position.y = 0.035;
+  arnoGoldMesh.receiveShadow = true;
+  arnoGoldMesh.renderOrder = 2;
+  H.scene.add(arnoGoldMesh);
+}
+
+// ---- 1c. Northern Heavy Snowfall System (Snow Ground Blanket w/ Arno Cutout + 1,600 Falling Snowflakes!)
+let snowGroundMat = null;
+let snowPoints = null;
+let snowPointsMat = null;
+let snowVel = null;
+{
+  // Full 240x240 ground snow blanket with the Arno River polygon cleanly punched out as a hole!
+  const gShape = new H.THREE.Shape();
+  gShape.moveTo(-120, -120); gShape.lineTo(120, -120); gShape.lineTo(120, 120); gShape.lineTo(-120, 120); gShape.closePath();
+  if (DATA.water && DATA.water[0] && DATA.water[0][0]) {
+    const hole = new H.THREE.Path();
+    const rPts = DATA.water[0][0].map(toXZ);
+    rPts.forEach(([x, z], i) => (i === 0 ? hole.moveTo(x, -z) : hole.lineTo(x, -z)));
+    hole.closePath();
+    gShape.holes.push(hole);
+  }
+  const sc = document.createElement('canvas');
+  sc.width = 512; sc.height = 512;
+  const sg = sc.getContext('2d');
+  sg.fillStyle = '#f3f7fc';
+  sg.fillRect(0, 0, 512, 512);
+  // Soft northern snowdrift ripples & gentle powder sparkles
+  const snRnd = P2.rng(2026);
+  for (let i = 0; i < 360; i++) {
+    const x = snRnd() * 512, y = snRnd() * 512;
+    const rx = 10 + snRnd() * 44, ry = 5 + snRnd() * 18;
+    sg.fillStyle = i % 3 === 0 ? 'rgba(255, 255, 255, 0.72)' : 'rgba(208, 224, 242, 0.34)';
+    sg.beginPath(); sg.ellipse(x, y, rx, ry, snRnd() * Math.PI, 0, Math.PI * 2); sg.fill();
+  }
+  const snowTex = new H.THREE.CanvasTexture(sc);
+  snowTex.colorSpace = H.THREE.SRGBColorSpace;
+  snowTex.wrapS = snowTex.wrapT = H.THREE.RepeatWrapping;
+  snowTex.repeat.set(6, 6);
+
+  const sGeo = new H.THREE.ShapeGeometry(gShape);
+  sGeo.rotateX(-Math.PI / 2);
+  snowGroundMat = new H.THREE.MeshStandardMaterial({
+    map: snowTex, roughness: 0.88, metalness: 0.02,
+    transparent: true, opacity: 0, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+  });
+  const snowGroundMesh = new H.THREE.Mesh(sGeo, snowGroundMat);
+  snowGroundMesh.position.y = 0.042;
+  snowGroundMesh.receiveShadow = true;
+  snowGroundMesh.visible = false;
+  snowGroundMesh.renderOrder = 2;
+  H.scene.add(snowGroundMesh);
+
+  // Soft circular glowing snowflake sprite + 1,600 gently swirling 3D snowflakes around the camera target!
+  const fc = document.createElement('canvas');
+  fc.width = 32; fc.height = 32;
+  const fg = fc.getContext('2d');
+  const fgr = fg.createRadialGradient(16, 16, 1, 16, 16, 15);
+  fgr.addColorStop(0, 'rgba(255,255,255,1)');
+  fgr.addColorStop(0.45, 'rgba(244,250,255,0.85)');
+  fgr.addColorStop(1, 'rgba(230,242,255,0)');
+  fg.fillStyle = fgr; fg.fillRect(0, 0, 32, 32);
+  const flakeTex = new H.THREE.CanvasTexture(fc);
+
+  const N_FLAKES = 1600;
+  const posArr = new Float32Array(N_FLAKES * 3);
+  snowVel = new Float32Array(N_FLAKES * 3);
+  for (let i = 0; i < N_FLAKES; i++) {
+    posArr[i * 3]     = (snRnd() - 0.5) * 110;
+    posArr[i * 3 + 1] = snRnd() * 34;
+    posArr[i * 3 + 2] = (snRnd() - 0.5) * 110;
+    snowVel[i * 3]     = (snRnd() - 0.5) * 1.1;  // gentle wind drift X
+    snowVel[i * 3 + 1] = 2.2 + snRnd() * 2.1;    // peaceful falling speed
+    snowVel[i * 3 + 2] = (snRnd() - 0.5) * 1.1;  // gentle wind drift Z
+  }
+  const pGeo = new H.THREE.BufferGeometry();
+  pGeo.setAttribute('position', new H.THREE.BufferAttribute(posArr, 3));
+  snowPointsMat = new H.THREE.PointsMaterial({
+    map: flakeTex, color: '#ffffff', size: 0.42,
+    transparent: true, opacity: 0, depthWrite: false, sizeAttenuation: true,
+  });
+  snowPoints = new H.THREE.Points(pGeo, snowPointsMat);
+  snowPoints.frustumCulled = false;
+  snowPoints.visible = false;
+  snowPoints.renderOrder = 6;
+  H.scene.add(snowPoints);
+
+  // Organic scattered pillowy 3D ground snowdrifts / snow mounds (fewer in Piazza della Signoria, varied sizes!)
+  const moundGeo = new H.THREE.SphereGeometry(1, 12, 7, 0, Math.PI * 2, 0, Math.PI * 0.52);
+  const moundMat = new H.THREE.MeshStandardMaterial({ color: '#f5f9fe', roughness: 0.9, metalness: 0.0 });
+  const moundPos = [];
+  const mRnd = P2.rng(2028);
+  for (let gx = -92; gx <= 88; gx += 7.6) {
+    for (let gz = -72; gz <= 82; gz += 7.6) {
+      const mx = gx + (mRnd() - 0.5) * 5.6;
+      const mz = gz + (mRnd() - 0.5) * 5.6;
+      if (inRiver(mx, mz) || inAnyBuilding(mx, mz, 0.55)) continue;
+      if (onPonteVecchioCorridor(mx, mz, 2.5, 4.0)) continue;
+      // Keep Piazza della Signoria cleaner & more spacious (~58% sparser than streets)
+      const inPlaza = mx > 12 && mx < 64 && mz > -62 && mz < -8;
+      if (inPlaza && mRnd() < 0.58) continue;
+      // Distinct size tiers: tiny snow puffs, medium drifts, and occasional wide snowbanks
+      const tier = mRnd();
+      const baseR = tier < 0.42 ? (0.42 + mRnd() * 0.36) : (tier < 0.82 ? (0.85 + mRnd() * 0.55) : (1.55 + mRnd() * 0.72));
+      const aspect = 0.62 + mRnd() * 0.72;
+      const h = Math.min(0.46, 0.14 + baseR * (0.14 + mRnd() * 0.10));
+      moundPos.push([mx, mz, baseR, h, baseR * aspect, mRnd() * Math.PI]);
+    }
+  }
+  const snowMounds = new H.THREE.InstancedMesh(moundGeo, moundMat, moundPos.length);
+  const dummy = new H.THREE.Object3D();
+  moundPos.forEach(([mx, mz, sx, sy, sz, ry], idx) => {
+    dummy.position.set(mx, 0.02, mz);
+    dummy.rotation.set(0, ry, 0);
+    dummy.scale.set(sx, sy, sz);
+    dummy.updateMatrix();
+    snowMounds.setMatrixAt(idx, dummy.matrix);
+  });
+  snowMounds.instanceMatrix.needsUpdate = true;
+  snowMounds.castShadow = true;
+  snowMounds.receiveShadow = true;
+  snowMounds.visible = false;
+  snowMounds.userData.isSnowCap = true;
+  H.scene.add(snowMounds);
+}
+
 // ---- 2. Strict Street-Only Walkability Rule (Connected Ponte Vecchio <-> Piazza della Signoria!) ------
 walk.block((x, z) => {
   if (inRiver(x, z)) return true;
@@ -317,8 +548,9 @@ walk.block((x, z) => {
   return false;
 });
 
-// Shared pre-printed material pool for fast build across 480m city
+// Shared pre-printed material pool & Florentine wrought-iron streetlamp library
 const pool = createMaterialPool(H);
+const lamps = createStreetLampLibrary(H);
 
 // ---- 3. Hand-Built Walkable Ponte Vecchio (Clip-Free Segmented Wave!) ---------------------------------
 {
@@ -379,7 +611,7 @@ const pool = createMaterialPool(H);
       w, d, wallH: 6.8, roofH: 1.4,
       wallMat: pool.walls[idx % pool.walls.length],
       roofMat: pool.roofs[idx % pool.roofs.length],
-      overhang: 0.18,
+      overhang: 0.16,
     });
     const nx = Math.sin(yaw), nz = Math.cos(yaw);
     const h = H.popup(null, null, {
@@ -535,13 +767,31 @@ if (!flags.TEST) {
       const subCx = cx + um * axX + vm * vx;
       const subCz = cz + um * axZ + vm * vz;
       const roofH = isTower ? 1.25 : Math.min(1.85, Math.max(0.78, Math.min(w, d) * 0.24));
-      const node = buildOrigamiHouse({ w, d, wallH, roofH, wallMat, roofMat, overhang: 0.16 });
-      const placeX = subCx + nx * (d * 0.5);
-      const placeZ = subCz + nz * (d * 0.5);
-      const h = H.popup(null, null, {
-        node, height: wallH + roofH, x: placeX, z: placeZ, yaw, level: true, sight: true,
+      // Mount wrought-iron Florentine wall sconce lanterns on selected street-facing facades!
+      const nearWalkway = onScenicPromenade(subCx, subCz, 10.5) || (subCx > 10 && subCx < 76 && subCz > -66 && subCz < 4);
+      const wantWallLamp = nearWalkway && w >= 4.0 && (bSeed % 3 === 0);
+      const isTrattoriaHost = id === 'w464134783' && w >= 6.0;
+      const node = buildOrigamiHouse({
+        w, d, wallH, roofH, wallMat, roofMat, overhang: 0.14,
+        wallLamp: (wantWallLamp && !isTrattoriaHost) ? lamps.wall : null,
       });
-      if (!isTower && !isChurch && bSeed % 2 === 0) H.glowing(h.group);
+      // Mount "Trattoria Dall'oste" storefront DIRECTLY on w464134783's front wall (100% flush, folds with building!)
+      const fx = subCx + nx * (d * 0.5), fz = subCz + nz * (d * 0.5);
+      if (isTrattoriaHost) {
+        const tratNode = buildTrattoriaStorefront({ paper: H.paper, seed: 1520 });
+        tratNode.userData.follow(1);
+        node.add(tratNode);
+        const tCos = Math.cos(yaw), tSin = Math.sin(yaw);
+        const tratWorld = (lx, lz) => [fx + lx * tCos + lz * tSin, fz - lx * tSin + lz * tCos];
+        window.__tratWorld = tratWorld;
+        const [tLx, tLz] = tratWorld(0, 0.9);
+        H.lamp(tLx, 2.3, tLz, 0.85, 10);
+      }
+      // Authentic papercraft boxFold: front facade hinged along ground crease at footprint front edge (self: false!)
+      const h = H.popup(null, null, {
+        node, height: wallH + roofH, x: fx, z: fz, yaw, level: true, sight: true,
+      });
+      if (isTrattoriaHost || wantWallLamp || (!isTower && !isChurch && bSeed % 2 === 0)) H.glowing(h.group);
       revealItems.push({ h, x: subCx, z: subCz, isBridgeDeck: false, target: 0, flipT: -9, jit: (rnd() - 0.5) * 0.08 });
     }
     bSeed++;
@@ -594,13 +844,38 @@ if (!flags.TEST) {
     }
   }
 
+  // ---- 6b. Standing Florentine Wrought-Iron Streetlamps (Photo 1!) along Arno, Bridges, Streets & Signoria
+  const standingLampSpots = [
+    // Ponte Vecchio south & north riverbanks (Lungarno parapet carries its own coping-mounted lamps!)
+    [-73.2, 62.2], [-64.5, 63.5], [-51.8, 19.6], [-42.6, 22.8],
+    [-16.0, 38.0],
+    // Scenic route: Via Por Santa Maria -> Via Vacchereccia -> Piazza della Signoria
+    [-38.5, 7.5], [-29.0, -10.0], [-18.5, -28.0], [-8.0, -35.5], [6.5, -31.8], [18.5, -29.0],
+    // Piazza della Signoria perimeter & Piazzale degli Uffizi
+    [22.5, -22.5], [35.5, -22.0], [36.5, -44.5], [52.5, -46.5], [27.5, -46.0],
+    [25.5, 5.0], [28.0, 22.0],
+  ];
+  for (const [lx, lz] of standingLampSpots) {
+    if (inRiver(lx, lz) || inAnyBuilding(lx, lz, 0.35)) continue;
+    const h = H.popup(lamps.post.pts, null, {
+      x: lx, z: lz, cross: true, scale: 1.05, materials: lamps.post.materials,
+    });
+    // Cute fluffy snow cap perched right on top of every standing Florentine streetlamp!
+    addSnowCap(h.group, 0.44, 0.16, 0.44, 0, 2.74, 0);
+    H.glowing(h.group);
+    H.lamp(lx, 2.8, lz, 0.72, 11);
+    revealItems.push({ h, x: lx, z: lz, isBridgeDeck: false, target: 0, flipT: -9, jit: (rnd() - 0.5) * 0.05 });
+  }
+
   // ---- 7. Tuscan Trees (off streets & bridge entrances) & Arno Boats ----------------------------------
   const trees = createTreeLibrary(H);
+  window.__florenceTrees = trees;
   const treeKinds = [trees.cypress, trees.pine, trees.olive];
   (DATA.trees || []).forEach((t, idx) => {
     const [tx, tz] = toXZ([t[0], t[1]]);
     if (Math.abs(tx) > 98 || Math.abs(tz) > 98 || inRiver(tx, tz)) return;
     if (onPonteVecchioCorridor(tx, tz, 4.5, 5.5)) return;
+    if (Math.hypot(tx - (-69.23), tz - 5.98) < 9.5) return; // keep Lungarno riverside café terrace completely unobstructed!
     if (inAnyStreet(tx, tz, 0.25) || inAnyBuilding(tx, tz, 0.4)) return;
     const tk = treeKinds[idx % treeKinds.length];
     const sc = 0.6 + (idx % 5) * 0.07;
@@ -610,28 +885,33 @@ if (!flags.TEST) {
     revealItems.push({ h, x: tx, z: tz, isBridgeDeck: false, target: 0, flipT: -9, jit: (rnd() - 0.5) * 0.06 });
   });
 
-  const boatPts = P2.fromDrawing((gg) => {
-    const D = P2.draw2;
-    D.poly(gg, [[-1.15, 0.34], [1.15, 0.34], [0.76, 0], [-0.76, 0]]);
-    D.rect(gg, -0.42, 0.32, 0.84, 0.14, 0.04);
-  }, { w: 2.4, h: 0.56, name: 'arno-boat' });
-  const boatMats = H.printed(boatPts, (P) => {
-    const { box, g } = P;
-    P.fill('#9e6038');
-    P.marks('stripe', { color: '#583118', alpha: 0.45, size: 0.1 });
-    P.draw(() => { g.fillStyle = '#f2e6cc'; g.fillRect(box.x0, box.y0 + box.h * 0.42, box.w, box.h * 0.14); });
-    P.innerShade(PAL.ink, { alpha: 0.3, blurPx: 6 });
-  }, { res: 0.8 });
-
-  (DATA.boats || []).filter((_, i) => i % 5 === 0).forEach((bt) => {
-    const [bx, bz] = toXZ([bt.x, bt.y]);
-    if (Math.abs(bx) > 95 || Math.abs(bz) > 95 || !inRiver(bx, bz) || onPonteVecchioCorridor(bx, bz, 3.0, 5.5)) return;
-    // Keep boats inset from riverbanks so none sit awkwardly on the rim
-    if (!inRiver(bx + 1.4, bz) || !inRiver(bx - 1.4, bz) || !inRiver(bx, bz + 1.4) || !inRiver(bx, bz - 1.4)) return;
-    const h = H.popup(boatPts, null, {
-      x: bx, z: bz, yaw: -0.46 + (rnd() - 0.5) * 0.3, scale: 0.85, sway: 0.35, materials: boatMats,
-    });
-    revealItems.push({ h, x: bx, z: bz, isBridgeDeck: false, target: 0, flipT: -9, jit: (rnd() - 0.5) * 0.05 });
+  // ---- 7b. Animated Traditional Florentine Renaioli Wooden Boats gliding on the Arno River! -----------
+  // (Replaces the old flat empty cutout boats with living boats carrying a punting boatman + 1–2 passengers!)
+  const arnoBoats = [];
+  const riverUx = 0.8868, riverUz = 0.4622; // exact Arno channel axis
+  const boatConfigs = [
+    // Boat 1: Gliding gracefully right past the Lungarno café & toward Ponte Vecchio's central arch!
+    { cx: -70.5, cz: 24.5, span: 18.0, speed: 0.14, phase: 0.2, passengers: 2, seed: 1620 },
+    // Boat 2: Gliding gently near Ponte Vecchio's south-west sunlit arch!
+    { cx: -48.0, cz: 46.5, span: 14.0, speed: 0.11, phase: 2.3, passengers: 1, seed: 1660 },
+    // Boat 3: Gliding east of Ponte Vecchio along the golden Arno channel!
+    { cx: -26.0, cz: 57.5, span: 16.0, speed: 0.12, phase: 4.1, passengers: 2, seed: 1700 },
+  ];
+  for (const bc of boatConfigs) {
+    const bMesh = buildArnoBoat({ paper: H.paper, seed: bc.seed, passengers: bc.passengers });
+    bMesh.scale.setScalar(1.08);
+    H.scene.add(bMesh);
+    arnoBoats.push({ mesh: bMesh, ...bc });
+  }
+  H.onStep((time) => {
+    for (const b of arnoBoats) {
+      const s = Math.sin(time * b.speed + b.phase);
+      const dir = Math.cos(time * b.speed + b.phase) >= 0 ? 1 : -1;
+      b.mesh.position.x = b.cx + riverUx * s * b.span;
+      b.mesh.position.z = b.cz + riverUz * s * b.span;
+      b.mesh.rotation.y = Math.atan2(-riverUz * dir, riverUx * dir);
+      b.mesh.userData.animateBoat?.(time);
+    }
   });
 }
 
@@ -694,14 +974,18 @@ if (!flags.TEST) {
   H.onRestart(() => life.reset(H.target));
 }
 
-// ---- 10. Tight Pop-Up Book Reveal & Behind-Hero Fold-Back (Starts All Closed!) ------------------------
-const R = 16;
-const BIAS = 0.42 * R;   // pop-up bubble centered ahead of walking direction
-const NEAR = 9.0;        // only immediate buildings right beside the traveler stand up
-const BEHIND = 7.0;      // fold back flat behind the traveler
-const OUT = 18.5;        // fold back once outside the tight bubble
+// ---- 10. Papercraft Pop-Up Book Reveal Wave & Behind-Hero Fold-Back (Wider Radius + Full Signoria Square!) -
+const R = 26;            // generous pop-up bubble ahead of the traveler
+const BIAS = 0.36 * R;   // bubble centered ahead of walking direction
+const NEAR = 16.5;       // surrounding neighborhood stands up comfortably around traveler
+const BEHIND = 13.0;     // behind-hero fold-back distance (smoothly folds flat onto the page)
+const OUT = 30.0;        // fold back once outside the bubble
 const ROPE = 1.2;
-const REFLIP = 8.5;
+const REFLIP = 11.0;
+
+// Piazza della Signoria panoramic unfold zone: when traveler enters the square, ALL surrounding buildings rise!
+const inSignoriaPlaza = (x, z) => x > 8 && x < 68 && z < -4 && z > -66;
+const isSignoriaRim = (x, z) => x > 2 && x < 86 && z < 6 && z > -72;
 
 const anchor = { x: HERO_START[0], z: HERO_START[1] };
 const head = { x: pvDir[0], z: pvDir[1] };
@@ -720,6 +1004,8 @@ function updateSpotLabel(hx, hz) {
     el.textContent = distMid < 7
       ? '老桥中央观景拱廊 (Ponte Vecchio) · 切利尼半身像'
       : '正在跨过老桥 (Ponte Vecchio) · 金匠铺与瓦萨里走廊';
+  } else if (Math.hypot(hx - (-69.23), hz - 5.98) < 13) {
+    el.textContent = '阿奇亚奥里滨河路 (Lungarno degli Acciaiuoli) · 阿诺河畔露天咖啡厅';
   } else if (hz < 22 && hx < 14) {
     el.textContent = '波尔圣玛丽亚街 / 瓦凯雷恰街 · 通往领主广场';
   } else {
@@ -764,7 +1050,8 @@ function stepReveal(time, dt) {
   const hl = Math.hypot(head.x, head.z) || 1;
   const ux = head.x / hl, uz = head.z / hl;
   const ax = anchor.x + ux * BIAS, az = anchor.z + uz * BIAS;
-  const nearBridgeDeck = onPonteVecchioCorridor(fx, fz, 8, 10) || Math.hypot(fx - PV_CENTER[0], fz - PV_CENTER[1]) < 26;
+  const nearBridgeDeck = onPonteVecchioCorridor(fx, fz, 10, 12) || Math.hypot(fx - PV_CENTER[0], fz - PV_CENTER[1]) < 30;
+  const atSignoria = inSignoriaPlaza(fx, fz);
 
   for (const it of revealItems) {
     const dT = Math.hypot(it.x - fx, it.z - fz);
@@ -774,9 +1061,11 @@ function stepReveal(time, dt) {
     let want = it.target;
     if (it.isBridgeDeck && nearBridgeDeck) {
       want = 1;
+    } else if (atSignoria && isSignoriaRim(it.x, it.z)) {
+      want = 1;
     } else if ((dF < R || dT < NEAR) && back < BEHIND) {
       want = 1;
-    } else if (back > BEHIND + 1.2 || (dT > OUT && dF >= R + 2.5)) {
+    } else if (back > BEHIND + 1.8 || (dT > OUT && dF >= R + 3.0)) {
       want = 0;
     }
 
@@ -786,8 +1075,8 @@ function stepReveal(time, dt) {
     it.target = want;
     it.flipT = time;
     const delay = want === 1
-      ? Math.max(0, (dT / 10) * 0.055 + it.jit)
-      : Math.max(0, 0.05 + Math.max(0, back - BEHIND) * 0.015 + Math.abs(it.jit));
+      ? Math.max(0, (dT / 14) * 0.065 + it.jit)
+      : Math.max(0, 0.06 + Math.max(0, back - BEHIND) * 0.018 + Math.abs(it.jit));
     H.fold(it.h, want === 1, delay);
   }
   firstReveal = false;
@@ -805,6 +1094,7 @@ H.onRestart(() => {
 
 // ---- 11. UI Controls Wiring ---------------------------------------------------------------------------
 const btnGoBridge = document.getElementById('goBridge');
+const btnGoCafe = document.getElementById('goCafe');
 const btnGoSignoria = document.getElementById('goSignoria');
 const btnFold = document.getElementById('modeFold');
 const btnFull = document.getElementById('modeFull');
@@ -853,6 +1143,14 @@ if (charToggleEl && charPickerEl) {
   charToggleEl.addEventListener('click', () => {
     if (window.innerWidth <= 680) charPickerEl.classList.toggle('expanded');
     else charPickerEl.classList.toggle('collapsed');
+  });
+}
+const ctrlDockEl = document.getElementById('controls');
+const ctrlToggleEl = document.getElementById('ctrlToggle');
+if (ctrlToggleEl && ctrlDockEl) {
+  ctrlToggleEl.addEventListener('click', () => {
+    if (window.innerWidth <= 680) ctrlDockEl.classList.toggle('expanded');
+    else ctrlDockEl.classList.toggle('collapsed');
   });
 }
 
@@ -927,8 +1225,202 @@ if (joyPadEl && joyBaseEl && joyKnobEl) {
   window.addEventListener('blur', resetJoy);
 }
 
+// ---- 12b. Riverside Café Terrace (22 Lungarno degli Acciaiuoli) & Living Fixed-Route Florentine NPCs ---
+const CAFE_ORIGIN = [-69.23, 5.98]; // Real OSM facade midpoint of w495057083 (22 Lungarno degli Acciaiuoli)
+const CAFE_YAW = Math.atan2(-0.405, 0.914); // Local +z faces Arno River, local +x faces Ponte Vecchio!
+const cafeCos = Math.cos(CAFE_YAW), cafeSin = Math.sin(CAFE_YAW);
+const cafeWorld = (lx, lz) => [
+  CAFE_ORIGIN[0] + lx * cafeCos + lz * cafeSin,
+  CAFE_ORIGIN[1] - lx * cafeSin + lz * cafeCos,
+];
+const CAFE_SPOT = cafeWorld(0.6, 3.25);
+
+// 1. Riverside Café Terrace + Trattoria Menu Stand (pop up smoothly with the surrounding buildings!)
+{
+  const cafeNode = buildRiversideCafe({ paper: H.paper, seed: 1420 });
+  const cafeHandle = H.popup(null, null, {
+    node: cafeNode, height: 3.4, x: CAFE_ORIGIN[0], z: CAFE_ORIGIN[1], yaw: CAFE_YAW, self: true, sight: true,
+  });
+  revealItems.push({ h: cafeHandle, x: CAFE_ORIGIN[0], z: CAFE_ORIGIN[1], isBridgeDeck: false, target: 0, flipT: -9, jit: 0.02 });
+  // Warm evening glow under the two café awnings!
+  const [cL1x, cL1z] = cafeWorld(-1.85, 1.2);
+  const [cL2x, cL2z] = cafeWorld(2.35, 1.2);
+  H.lamp(cL1x, 2.2, cL1z, 0.85, 10);
+  H.lamp(cL2x, 2.2, cL2z, 0.75, 9);
+
+  // Continuous dead-straight Florentine brick-and-stone riverside parapet aligned to exact OSM Arno north bank!
+  // Runs all the way from the western edge of Lungarno degli Acciaiuoli straight to Ponte Vecchio (and continues east!)
+  const addBankParapet = (ax, az, bx, bz, segSeed, sitterIdx = -1) => {
+    const dx = bx - ax, dz = bz - az;
+    const total = Math.hypot(dx, dz);
+    const ux = dx / total, uz = dz / total;
+    // Inset slightly inland (north-east, toward the sidewalk) so wall sits flush on the stone quay edge
+    const inX = uz * 0.34, inZ = -ux * 0.34;
+    const yaw = Math.atan2(-dz, dx);
+    const nSeg = Math.max(1, Math.round(total / 12.5));
+    const segLen = total / nSeg;
+    for (let i = 0; i < nSeg; i++) {
+      const m = (i + 0.5) * segLen;
+      const mx = ax + ux * m + inX;
+      const mz = az + uz * m + inZ;
+      const pNode = buildRiversideParapet({
+        paper: H.paper, length: segLen + 0.08, seed: segSeed + i * 3,
+        lampPost: lamps.post, addSitter: i === sitterIdx,
+      });
+      const ph = H.popup(null, null, {
+        node: pNode, height: 3.4, x: mx, z: mz, yaw, self: true, sight: true,
+      });
+      H.glowing(ph.group);
+      H.lamp(mx, 3.05, mz, 0.72, 11);
+      revealItems.push({ h: ph, x: mx, z: mz, isBridgeDeck: false, target: 0, flipT: -9, jit: 0.01 });
+    }
+  };
+  // Exact OSM water north-bank segments: (-104, -5.89) -> (-89.82, 0.81) -> (-51.6, 20.73) [Ponte Vecchio west]
+  // Segment 1 of the main Lungarno stretch sits right across from the café terrace with a relaxed wall-sitter!
+  addBankParapet(-104.0, -5.89, -89.82, 0.81, 1480);
+  addBankParapet(-89.82, 0.81, -51.60, 20.73, 1490, 1);
+  addBankParapet(-43.20, 25.10, -18.44, 38.01, 1510);
+}
+
+// 2. Five Living Florentine NPCs with Fixed Waypoint Routes & Animated Gestures!
+const pvHeightAt = (wx, wz) => {
+  const dx = wx - PV_CENTER[0], dz = wz - PV_CENTER[1];
+  const along = dx * pvDir[0] + dz * pvDir[1];
+  const hs = PV_SPAN / 2, rampL = 6.8, flatZ = hs - rampL;
+  const az = Math.abs(along);
+  if (az >= hs) return 0;
+  if (az <= flatZ) return 2.0;
+  return 2.0 * (hs - az) / rampL;
+};
+
+const npcActors = [];
+function addFlorentineNpc({ role, seedOff, speed = 1.65, waypoints, onBridge = false }) {
+  const mesh = buildNpcDoll(H, role, seedOff);
+  const p0 = waypoints[0];
+  mesh.position.set(p0.x, onBridge ? pvHeightAt(p0.x, p0.z) : 0.02, p0.z);
+  H.scene.add(mesh);
+  npcActors.push({
+    mesh, speed, waypoints, onBridge,
+    idx: 0, pauseLeft: p0.pause || 0.8, walked: 0, yaw: 0,
+  });
+}
+
+// NPC 1: Café Waiter serving espresso across the 4 outdoor Lungarno riverside bistro tables!
+addFlorentineNpc({
+  role: 'waiter', seedOff: 10, speed: 1.55,
+  waypoints: [
+    { x: cafeWorld(0.65, 1.35)[0], z: cafeWorld(0.65, 1.35)[1], pause: 1.4, face: cafeWorld(0.65, 2.5) },
+    { x: cafeWorld(-0.6, 2.10)[0], z: cafeWorld(-0.6, 2.10)[1], pause: 2.3, face: cafeWorld(-0.6, 1.18) },
+    { x: cafeWorld(-1.85, 2.10)[0], z: cafeWorld(-1.85, 2.10)[1], pause: 2.4, face: cafeWorld(-1.85, 1.18) },
+    { x: cafeWorld(-3.1, 2.10)[0], z: cafeWorld(-3.1, 2.10)[1], pause: 2.2, face: cafeWorld(-3.1, 1.18) },
+    { x: cafeWorld(2.35, 2.10)[0], z: cafeWorld(2.35, 2.10)[1], pause: 2.3, face: cafeWorld(2.35, 1.18) },
+  ],
+});
+
+// NPC 2: Trattoria Dall'oste Barker pacing & waving cheerfully right in front of the red-signed arched doorway!
+{
+  const tw = window.__tratWorld;
+  addFlorentineNpc({
+    role: 'barker', seedOff: 40, speed: 1.35,
+    waypoints: [
+      { x: tw(-1.35, 1.35)[0], z: tw(-1.35, 1.35)[1], pause: 3.2, face: tw(-1.35, 5.2) },
+      { x: tw(1.55, 1.35)[0],  z: tw(1.55, 1.35)[1],  pause: 3.0, face: tw(1.55, 5.2) },
+    ],
+  });
+}
+
+// NPC 3: Florentine Riverside Stroller walking along Lungarno degli Acciaiuoli overlooking Ponte Vecchio!
+addFlorentineNpc({
+  role: 'stroller', seedOff: 70, speed: 1.45,
+  waypoints: [
+    { x: cafeWorld(-6.6, 3.35)[0], z: cafeWorld(-6.6, 3.35)[1], pause: 1.2 },
+    { x: cafeWorld(0.4, 3.55)[0],  z: cafeWorld(0.4, 3.55)[1],  pause: 2.6, face: PV_CENTER },
+    { x: cafeWorld(7.8, 3.40)[0],  z: cafeWorld(7.8, 3.40)[1],  pause: 2.2, face: PV_CENTER },
+    { x: cafeWorld(0.4, 3.55)[0],  z: cafeWorld(0.4, 3.55)[1],  pause: 1.4 },
+  ],
+});
+
+// NPC 4: Ponte Vecchio Tourist strolling across the bridge deck & admiring the Arno from the central 3-arch loggia!
+addFlorentineNpc({
+  role: 'bridgeGuest', seedOff: 100, speed: 1.35, onBridge: true,
+  waypoints: [
+    { x: PV_CENTER[0] - pvDir[0] * 11.5 - pvNorm[0] * 0.75, z: PV_CENTER[1] - pvDir[1] * 11.5 - pvNorm[1] * 0.75, pause: 1.2 },
+    { x: PV_CENTER[0] + pvNorm[0] * 0.85,                   z: PV_CENTER[1] + pvNorm[1] * 0.85,                   pause: 3.2, face: [PV_CENTER[0] + pvNorm[0] * 8, PV_CENTER[1] + pvNorm[1] * 8] },
+    { x: PV_CENTER[0] + pvDir[0] * 11.5 - pvNorm[0] * 0.75, z: PV_CENTER[1] + pvDir[1] * 11.5 - pvNorm[1] * 0.75, pause: 1.4 },
+    { x: PV_CENTER[0] - pvNorm[0] * 0.85,                   z: PV_CENTER[1] - pvNorm[1] * 0.85,                   pause: 2.8, face: [PV_CENTER[0] - pvNorm[0] * 8, PV_CENTER[1] - pvNorm[1] * 8] },
+  ],
+});
+
+// NPC 5: Piazza della Signoria Tour Guide leading a steady loop between David, Neptune & Perseus!
+addFlorentineNpc({
+  role: 'guide', seedOff: 130, speed: 1.55,
+  waypoints: [
+    { x: 42.4, z: -25.4, pause: 2.8, face: [47.5, -23.0] }, // Palazzo Vecchio / David
+    { x: 37.0, z: -33.6, pause: 2.5, face: [41.0, -35.8] }, // Fountain of Neptune
+    { x: 31.2, z: -23.2, pause: 2.8, face: [29.1, -17.1] }, // Loggia dei Lanzi / Perseus
+  ],
+});
+
+H.onStep((time, dt) => {
+  const [hx, hz] = [hero.group.position.x, hero.group.position.z];
+  for (const npc of npcActors) {
+    // Keep NPCs smoothly visible in full-preview mode or whenever near the player
+    const dist = Math.hypot(npc.mesh.position.x - hx, npc.mesh.position.z - hz);
+    npc.mesh.visible = !foldBackEnabled || hasMovedOnce || dist < 38;
+    if (!npc.mesh.visible) continue;
+
+    const cur = npc.waypoints[npc.idx];
+    let gait = 0, paused = false;
+    if (npc.pauseLeft > 0) {
+      npc.pauseLeft -= dt;
+      paused = true;
+      if (cur.face) {
+        const ty = Math.atan2(cur.face[0] - npc.mesh.position.x, cur.face[1] - npc.mesh.position.z);
+        let diff = ty - npc.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        npc.yaw += diff * Math.min(1, dt * 6);
+      }
+      if (npc.pauseLeft <= 0) npc.idx = (npc.idx + 1) % npc.waypoints.length;
+    } else {
+      const dx = cur.x - npc.mesh.position.x;
+      const dz = cur.z - npc.mesh.position.z;
+      const d = Math.hypot(dx, dz);
+      const step = npc.speed * dt;
+      if (d <= step + 0.04) {
+        npc.mesh.position.x = cur.x;
+        npc.mesh.position.z = cur.z;
+        npc.pauseLeft = cur.pause || 1.2;
+        paused = true;
+      } else {
+        npc.mesh.position.x += (dx / d) * step;
+        npc.mesh.position.z += (dz / d) * step;
+        npc.walked += step;
+        gait = 1;
+        const ty = Math.atan2(dx, dz);
+        let diff = ty - npc.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        npc.yaw += diff * Math.min(1, dt * 8);
+      }
+    }
+    npc.mesh.position.y = npc.onBridge ? pvHeightAt(npc.mesh.position.x, npc.mesh.position.z) : 0.02;
+    npc.mesh.rotation.y = npc.yaw;
+    npc.mesh.userData.animate?.(npc.walked, gait, time, paused);
+  }
+});
+
 if (btnGoBridge) btnGoBridge.addEventListener('click', () => teleportTo(HERO_START[0], HERO_START[1], pvDir));
-if (btnGoSignoria) btnGoSignoria.addEventListener('click', () => teleportTo(SIGNORIA_SPOT[0], SIGNORIA_SPOT[1], [0.85, 0.5]));
+if (btnGoCafe) btnGoCafe.addEventListener('click', () => {
+  teleportTo(CAFE_SPOT[0], CAFE_SPOT[1], [-cafeSin, cafeCos]);
+  // Immediately ripple open the riverside café terrace & Ponte Vecchio view!
+  hasMovedOnce = true;
+});
+if (btnGoSignoria) btnGoSignoria.addEventListener('click', () => {
+  teleportTo(SIGNORIA_SPOT[0], SIGNORIA_SPOT[1], [0.85, 0.5]);
+  // Entering Piazza della Signoria immediately ripples open the entire square around the traveler!
+  hasMovedOnce = true;
+});
 if (btnFold && btnFull) {
   btnFold.addEventListener('click', () => {
     foldBackEnabled = true;
@@ -945,8 +1437,119 @@ if (btnFold && btnFull) {
   });
 }
 
+// Warm golden sunset lanterns along Ponte Vecchio & Piazza della Signoria
+H.lamp(PV_CENTER[0], 3.8, PV_CENTER[1], 1.1, 16);
+H.lamp(PV_SOUTH[0], 3.2, PV_SOUTH[1], 0.8, 13);
+H.lamp(PV_NORTH[0], 3.2, PV_NORTH[1], 0.8, 13);
+H.lamp(41.0, 4.2, -36.0, 1.0, 18); // Fountain of Neptune warm pool
+H.lamp(47.0, 5.0, -22.0, 1.1, 20); // Palazzo Vecchio entrance warm glow
+H.lamp(29.1, 4.2, -17.1, 0.9, 16); // Loggia dei Lanzi arches warm glow
+
+// Smooth real-time lighting mood transition (日光 / 夕阳 / 暮夜 / 雪景) + liquid-gold Arno & northern snowfall!
+let currentMood = 'sunset', targetMood = 'sunset', moodBlend = 1;
+const sunsetGlowEl = document.getElementById('sunsetGlow');
+const snowFrostEl = document.getElementById('snowFrost');
+const moodSunsetAmt = (m) => (m === 'sunset' ? 1 : 0);
+const moodSnowAmt = (m) => (m === 'snow' ? 1 : 0);
+let snowCapsActive = false;
+const setSnowCapsVisible = (on) => {
+  if (snowCapsActive === on) return;
+  snowCapsActive = on;
+  pool.setSnow?.(on);
+  window.__florenceTrees?.setSnow?.(on);
+  H.scene.traverse((obj) => {
+    if (obj.userData && obj.userData.isSnowCap) obj.visible = on;
+  });
+};
+const applyMoodFX = (sunsetAmt, snowAmt) => {
+  if (arnoGoldMat) {
+    arnoGoldMat.opacity = 0.68 * sunsetAmt;
+    arnoGoldMat.visible = sunsetAmt > 0.01;
+  }
+  if (sunsetGlowEl) sunsetGlowEl.style.opacity = String((sunsetAmt * 0.68).toFixed(3));
+  if (snowGroundMat) {
+    snowGroundMat.opacity = 0.90 * snowAmt;
+    snowGroundMat.visible = snowAmt > 0.01;
+  }
+  if (snowPoints && snowPointsMat) {
+    snowPointsMat.opacity = 0.92 * snowAmt;
+    snowPoints.visible = snowAmt > 0.01;
+  }
+  if (snowFrostEl) snowFrostEl.style.opacity = String((snowAmt * 0.65).toFixed(3));
+  setSnowCapsVisible(snowAmt > 0.35);
+};
+applyMoodFX(1, 0);
+
+const moodBtns = document.querySelectorAll('[data-mood]');
+moodBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const m = btn.dataset.mood;
+    if (!m || m === targetMood) return;
+    currentMood = targetMood;
+    targetMood = m;
+    moodBlend = 0;
+    moodBtns.forEach((b) => b.classList.toggle('active', b.dataset.mood === m));
+  });
+});
+H.onStep((time, dt) => {
+  if (arnoGoldTex && arnoGoldMat?.visible) {
+    // Gentle liquid-gold ripple shimmer flowing smoothly along the Arno River (U axis only!)
+    arnoGoldTex.offset.x = (arnoGoldTex.offset.x + dt * 0.022) % 1;
+  }
+  if (snowPoints && snowPoints.visible && snowVel) {
+    // Gently falling & swirling northern snow continuously centered around the camera target!
+    const pos = snowPoints.geometry.attributes.position;
+    const arr = pos.array;
+    const tx = H.target.x, tz = H.target.z;
+    for (let i = 0; i < arr.length; i += 3) {
+      arr[i]     += (snowVel[i] + Math.sin(time * 0.9 + i) * 0.45) * dt;
+      arr[i + 1] -= snowVel[i + 1] * dt;
+      arr[i + 2] += (snowVel[i + 2] + Math.cos(time * 0.7 + i) * 0.45) * dt;
+      if (arr[i + 1] < 0) arr[i + 1] += 34;
+      if (arr[i] - tx > 55) arr[i] -= 110; else if (arr[i] - tx < -55) arr[i] += 110;
+      if (arr[i + 2] - tz > 55) arr[i + 2] -= 110; else if (arr[i + 2] - tz < -55) arr[i + 2] += 110;
+    }
+    pos.needsUpdate = true;
+  }
+  if (moodBlend < 1) {
+    moodBlend = Math.min(1, moodBlend + dt / 1.1);
+    const e = moodBlend * moodBlend * (3 - 2 * moodBlend);
+    H.mixMood(currentMood, targetMood, e);
+    applyMoodFX(
+      moodSunsetAmt(currentMood) * (1 - e) + moodSunsetAmt(targetMood) * e,
+      moodSnowAmt(currentMood) * (1 - e) + moodSnowAmt(targetMood) * e,
+    );
+  }
+});
+
 H.start();
 hero.reset(1);
+// Optional clean showcase photo framing via URL params (?shot=1&open=1&spot=...&mood=...&yaw=...&pitch=...&dist=...)
+{
+  const qp = new URLSearchParams(location.search);
+  if (qp.get('open') === '1') {
+    foldBackEnabled = false;
+    hasMovedOnce = true;
+    for (const it of revealItems) { it.target = 1; it.h.reset(1); }
+  }
+  const sp = qp.get('spot');
+  if (sp === 'bridge') window.__papercraft?.place(PV_CENTER[0], PV_CENTER[1]);
+  else if (sp === 'cafe') window.__papercraft?.place(CAFE_SPOT[0], CAFE_SPOT[1]);
+  else if (sp === 'signoria') window.__papercraft?.place(SIGNORIA_SPOT[0], SIGNORIA_SPOT[1]);
+  else if (sp === 'trattoria' && window.__tratWorld) {
+    const [tx, tz] = window.__tratWorld(0, 3.8);
+    window.__papercraft?.place(tx, tz);
+  }
+  const md = qp.get('mood');
+  if (md && (md === 'day' || md === 'sunset' || md === 'night' || md === 'snow')) {
+    currentMood = targetMood = md; moodBlend = 1;
+    H.mixMood(md, md, 1);
+    applyMoodFX(moodSunsetAmt(md), moodSnowAmt(md));
+  }
+  if (qp.has('yaw')) H.view.yaw = H.view.tyaw = Number(qp.get('yaw'));
+  if (qp.has('pitch')) H.view.pitch = H.view.tpitch = Number(qp.get('pitch'));
+  if (qp.has('dist')) H.view.dist = Number(qp.get('dist'));
+}
 // All buildings remain CLOSED (p = 0) at startup until the user walks with Arrow keys!
 } catch (err) {
   console.error('SCENE_INIT_ERROR:', err);
