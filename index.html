@@ -48,22 +48,63 @@
   .badge h1 { margin: 3px 0 4px; font: 700 17px/1.18 Georgia, "Songti SC", serif; letter-spacing: -0.01em; }
   .badge p { margin: 0; font-size: 12px; line-height: 1.42; color: var(--ink-soft); }
 
-  /* Top-right scene controls */
-  .controls {
-    position: fixed; right: calc(16px + var(--safe-right)); top: calc(14px + var(--safe-top));
-    z-index: 7; display: flex; gap: 7px; flex-wrap: wrap; justify-content: flex-end; max-width: 440px;
+  /* Top-right Scene Control Dock (positioned cleanly below Xiaohongshu native close/capsule button!) */
+  .ctrl-dock {
+    position: fixed; right: calc(16px + var(--safe-right)); top: calc(64px + var(--safe-top));
+    z-index: 7; width: 206px; display: flex; flex-direction: column; gap: 8px;
+    background: var(--paper); border: 1px solid var(--border);
+    border-radius: 12px; padding: 9px 10px 10px;
+    box-shadow: 0 4px 16px rgba(52, 33, 19, 0.14);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    transition: width .2s ease, padding .2s ease;
   }
+  .ctrl-dock-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 0 2px 4px; border-bottom: 1px dashed rgba(118, 84, 52, 0.24);
+  }
+  .ctrl-dock-title {
+    font: 700 11px/1.2 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    letter-spacing: .06em; color: var(--ink-soft);
+  }
+  .ctrl-toggle {
+    appearance: none; border: none; background: transparent; color: var(--ink-soft);
+    font-size: 13px; line-height: 1; padding: 2px 4px; cursor: pointer; border-radius: 4px;
+  }
+  .ctrl-toggle:hover { background: rgba(118, 84, 52, 0.12); }
+  .ctrl-body { display: flex; flex-direction: column; gap: 8px; }
+  .ctrl-group {
+    display: flex; flex-direction: column; gap: 5px;
+  }
+  .ctrl-group + .ctrl-group {
+    padding-top: 7px; border-top: 1px dashed rgba(118, 84, 52, 0.20);
+  }
+  .ctrl-label {
+    font: 600 10px/1.2 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    letter-spacing: .06em; color: var(--ink-soft); padding: 0 2px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .ctrl-seg {
+    display: grid; gap: 5px;
+  }
+  .ctrl-seg.cols-2 { grid-template-columns: repeat(2, 1fr); }
+  .ctrl-seg.cols-3 { grid-template-columns: repeat(3, 1fr); }
   .btn {
-    appearance: none; border: 1px solid var(--border); border-radius: 8px;
-    background: var(--paper); color: var(--ink); padding: 7px 11px;
-    font: 600 12px/1.2 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
-    cursor: pointer; box-shadow: 0 2px 6px rgba(52, 33, 19, 0.1);
-    transition: background .15s, transform .1s;
-    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    appearance: none; border: 1px solid rgba(118, 84, 52, 0.24); border-radius: 8px;
+    background: rgba(255, 252, 245, 0.78); color: var(--ink); padding: 6px 6px;
+    font: 600 11.5px/1.2 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    cursor: pointer; text-align: center; white-space: nowrap;
+    transition: background .15s, border-color .15s, transform .1s, box-shadow .15s;
   }
-  .btn:hover { background: var(--paper-hover); }
+  .btn:hover { background: var(--paper-hover); border-color: rgba(118, 84, 52, 0.42); }
   .btn:active { transform: scale(0.96); }
-  .btn.active { background: var(--accent); color: #fff8ea; border-color: var(--accent-dark); }
+  .btn.active {
+    background: var(--accent); color: #fff8ea; border-color: var(--accent-dark);
+    box-shadow: 0 2px 6px rgba(156, 71, 48, 0.24);
+  }
+  .ctrl-dock.collapsed { width: 44px; padding: 7px 6px; }
+  .ctrl-dock.collapsed .ctrl-dock-title,
+  .ctrl-dock.collapsed .ctrl-body { display: none; }
+  .ctrl-dock.collapsed .ctrl-dock-head { justify-content: center; border-bottom: none; padding-bottom: 0; }
 
   /* Left-side Character Picker Dock */
   .char-dock {
@@ -158,6 +199,21 @@
   }
   .joy-wrap.dragging .joy-knob { transition: none; }
 
+  /* Warm, restrained late-afternoon golden sunlight sheen (Sunset mood only) */
+  .sunset-glow {
+    position: fixed; inset: 0; z-index: 4; pointer-events: none;
+    mix-blend-mode: screen; opacity: 0; transition: opacity 0.25s linear;
+    background:
+      radial-gradient(circle at 8% 10%, rgba(255, 230, 174, 0.26) 0%, rgba(255, 192, 106, 0.12) 22%, rgba(255, 174, 86, 0) 55%),
+      linear-gradient(122deg, rgba(255, 210, 136, 0.11) 0%, rgba(255, 184, 98, 0) 46%);
+  }
+  /* Delicate northern winter frost sheen around viewport rim (Snow mood only) */
+  .snow-frost {
+    position: fixed; inset: 0; z-index: 4; pointer-events: none;
+    mix-blend-mode: screen; opacity: 0; transition: opacity 0.25s linear;
+    background: radial-gradient(circle at 50% 50%, rgba(235, 245, 255, 0) 58%, rgba(226, 240, 255, 0.34) 100%);
+  }
+
   /* Bottom hint pill */
   .hint {
     position: fixed; left: 50%; bottom: calc(16px + var(--safe-bottom)); transform: translateX(-50%);
@@ -167,6 +223,10 @@
     transition: opacity .35s ease;
   }
   .hint.fade { opacity: 0.38; }
+  body.shot-mode .left-stack,
+  body.shot-mode .ctrl-dock,
+  body.shot-mode .joy-wrap,
+  body.shot-mode .hint { display: none !important; }
 
   /* iPad / Tablet layout */
   @media (max-width: 1024px) {
@@ -182,17 +242,21 @@
       gap: 8px;
     }
     .badge {
-      max-width: calc(54vw - 12px); padding: 7px 9px; border-radius: 8px;
+      max-width: calc(46vw - 10px); padding: 7px 9px; border-radius: 8px;
     }
     .badge .sub { font-size: 8.5px; letter-spacing: .06em; }
     .badge h1 { font-size: 13.5px; margin: 2px 0; }
     .badge p { font-size: 10.5px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
-    .controls {
-      right: calc(10px + var(--safe-right)); top: calc(10px + var(--safe-top));
-      gap: 5px; max-width: calc(46vw - 6px);
+    .ctrl-dock {
+      right: calc(10px + var(--safe-right)); top: calc(72px + var(--safe-top));
+      width: 42px; padding: 7px 6px;
     }
-    .btn { padding: 6px 8px; font-size: 11px; border-radius: 7px; }
+    .ctrl-dock:not(.expanded) .ctrl-dock-title,
+    .ctrl-dock:not(.expanded) .ctrl-body { display: none; }
+    .ctrl-dock:not(.expanded) .ctrl-dock-head { justify-content: center; border-bottom: none; padding-bottom: 0; }
+    .ctrl-dock.expanded { width: 176px; padding: 8px 8px 9px; }
+    .btn { padding: 5px 4px; font-size: 10.5px; border-radius: 7px; }
 
     .char-dock {
       width: 52px; padding: 7px 6px;
@@ -226,6 +290,8 @@
 </script>
 </head>
 <body>
+<div class="sunset-glow" id="sunsetGlow" aria-hidden="true"></div>
+<div class="snow-frost" id="snowFrost" aria-hidden="true"></div>
 <div class="left-stack">
   <div class="badge" id="badge">
     <div class="sub">Firenze · OpenStreetMap × Papercraft</div>
@@ -242,12 +308,38 @@
   </aside>
 </div>
 
-<div class="controls" id="controls">
-  <button class="btn" id="goBridge" title="传送至老桥南端起点">前往老桥</button>
-  <button class="btn" id="goSignoria" title="传送至领主广场（旧宫、佣兵凉廊、海神喷泉）">前往领主广场</button>
-  <button class="btn active" id="modeFold" title="前方水波自然展开，身后折回建筑蓝图">身后折回</button>
-  <button class="btn" id="modeFull" title="展开当前区域全部建筑">全展开预览</button>
-</div>
+<aside class="ctrl-dock" id="controls" aria-label="场景控制面板">
+  <div class="ctrl-dock-head">
+    <span class="ctrl-dock-title">场景控制台</span>
+    <button class="ctrl-toggle" id="ctrlToggle" title="展开/收起控制栏" aria-label="展开或收起控制栏">⇄</button>
+  </div>
+  <div class="ctrl-body">
+    <div class="ctrl-group">
+      <div class="ctrl-label">位置传送</div>
+      <div class="ctrl-seg cols-3">
+        <button class="btn" id="goBridge" title="传送至老桥南端起点">老桥</button>
+        <button class="btn" id="goCafe" title="传送至阿诺河畔露天咖啡厅（阿奇亚奥里滨河路22号）">河畔咖啡</button>
+        <button class="btn" id="goSignoria" title="传送至领主广场（旧宫、佣兵凉廊、海神喷泉）">领主广场</button>
+      </div>
+    </div>
+    <div class="ctrl-group">
+      <div class="ctrl-label">地图展开样式</div>
+      <div class="ctrl-seg cols-2">
+        <button class="btn active" id="modeFold" title="前方水波自然展开，身后折回建筑蓝图">折纸效果</button>
+        <button class="btn" id="modeFull" title="展开当前区域全部建筑">全展开</button>
+      </div>
+    </div>
+    <div class="ctrl-group">
+      <div class="ctrl-label">光影效果</div>
+      <div class="ctrl-seg cols-2">
+        <button class="btn" data-mood="day" title="托斯卡纳明亮日光">日光</button>
+        <button class="btn active" data-mood="sunset" title="佛罗伦萨阿诺河黄金夕阳">夕阳</button>
+        <button class="btn" data-mood="night" title="阿诺河暮夜华灯">暮夜</button>
+        <button class="btn" data-mood="snow" title="佛罗伦萨冬日大雪纷飞">雪景</button>
+      </div>
+    </div>
+  </div>
+</aside>
 
 <div class="joy-wrap" id="joyPad" aria-label="虚拟方向摇杆">
   <div class="joy-base" id="joyBase">
@@ -258,6 +350,6 @@
 </div>
 
 <div class="hint" id="hint">方向键 (↑↓←→) 沿街道行走（转身转向，不穿建筑）· WASD 360°旋转视角与俯仰 · 滚轮缩放</div>
-<script type="module" src="./scene.js?v=20"></script>
+<script type="module" src="./scene.js?v=50"></script>
 </body>
 </html>
