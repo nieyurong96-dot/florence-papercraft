@@ -435,10 +435,10 @@ export function buildPalazzoVecchio({ paper, w = 22, d = 16, seed = 900 }) {
   });
   const lidPiv = new THREE.Group(); lidPiv.position.set(0, baseH, d / 2); lidPiv.add(lid);
 
-  // Torre di Arnolfo (tall iconic tower rising off-center from the front gallery!)
+  // Torre di Arnolfo (tall iconic tower rising off-center from the front gallery, aligned to OSM w361442653!)
   const tW = 3.6, tH = 12.8;
   const towerGrp = new THREE.Group();
-  towerGrp.position.set(-w * 0.12, baseH - 0.5, d / 2 - tW * 0.45);
+  towerGrp.position.set(0.2, baseH - 0.5, d / 2 - tW * 0.45);
   const tWalls = [];
   for (let i = 0; i < 4; i++) {
     const tp = new THREE.Group();
