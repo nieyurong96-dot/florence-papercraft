@@ -889,6 +889,7 @@ export function buildPonteVecchio({ H, pool, center, yaw, span = 45.7, deckY = 2
   for (const s of [1, -1]) {
     const piv = new THREE.Group();
     piv.position.set(0, 0.02, s * hs);
+    piv.rotation.order = 'YXZ';
     piv.rotation.y = s > 0 ? 0 : Math.PI;
     piv.add(makeCard(P2.shape.rect(deckW, rampSlope), {
       ...base, seed: seed + (s > 0 ? 1 : 2), paint: cobblePaint, folds: ['bottom', 'top'],
@@ -900,7 +901,7 @@ export function buildPonteVecchio({ H, pool, center, yaw, span = 45.7, deckY = 2
     ...base, seed: seed + 3, paint: cobblePaint, folds: ['bottom', 'top'],
   });
   const flatPiv = new THREE.Group();
-  flatPiv.position.set(0, deckY, flatZ);
+  flatPiv.position.set(0, deckY, flatZ + 0.1);
   flatPiv.add(flatCard);
   deckGroup.add(flatPiv);
 
