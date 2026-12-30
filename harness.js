@@ -593,23 +593,60 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
       }
     }
     H.fold = fold; H.setOpen = setOpen;
-    // camera: 360-deg drag orbit, pitch 32..68 deg, smooth scroll-wheel zoom
-    let drag = null;
+    // camera: 360-deg drag orbit (mouse + 1-finger touch), pitch 26..74 deg, scroll-wheel & 2-finger pinch zoom
+    const pointers = new Map();
+    let dragMoved = 0, pinchDist = 0;
     view.tdist = view.dist;
-    renderer.domElement.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, moved: 0 }; sound.unlock(); });
-    renderer.domElement.addEventListener('wheel', (e) => {
+    const canvasEl = renderer.domElement;
+    canvasEl.addEventListener('pointerdown', (e) => {
+      if (e.button && e.button !== 0) return;
+      sound.unlock();
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      try { canvasEl.setPointerCapture(e.pointerId); } catch {}
+      if (pointers.size === 1) { dragMoved = 0; pinchDist = 0; }
+      else if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+      }
+    });
+    canvasEl.addEventListener('pointermove', (e) => {
+      const prev = pointers.get(e.pointerId);
+      if (!prev || H.cameraController) return;
+      const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+      prev.x = e.clientX; prev.y = e.clientY;
+      if (pointers.size === 1) {
+        dragMoved += Math.abs(dx) + Math.abs(dy);
+        const sens = e.pointerType === 'touch' ? 0.34 : 0.24;
+        view.tyaw = view.tyaw - dx * sens;
+        view.tpitch = THREE.MathUtils.clamp(view.tpitch + dy * (sens * 0.68), 26, 74);
+      } else if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (pinchDist > 10 && d > 10) {
+          view.tdist = THREE.MathUtils.clamp(view.tdist * (pinchDist / d), 24, 96);
+        }
+        pinchDist = d;
+        dragMoved += 10;
+      }
+    });
+    const endPointer = (e) => {
+      if (!pointers.has(e.pointerId)) return;
+      pointers.delete(e.pointerId);
+      if (pointers.size === 0) {
+        if (dragMoved < 6 && autoOpen && !H.cameraController) setOpen(!up);
+        dragMoved = 0; pinchDist = 0;
+      } else if (pointers.size === 1) {
+        pinchDist = 0;
+      }
+    };
+    canvasEl.addEventListener('pointerup', endPointer);
+    canvasEl.addEventListener('pointercancel', endPointer);
+    canvasEl.addEventListener('wheel', (e) => {
       if (H.cameraController) return;
       e.preventDefault();
-      view.tdist = THREE.MathUtils.clamp(view.tdist * (1 + Math.sign(e.deltaY) * 0.08), 26, 96);
+      view.tdist = THREE.MathUtils.clamp(view.tdist * (1 + Math.sign(e.deltaY) * 0.08), 24, 96);
     }, { passive: false });
     addEventListener('keydown', () => sound.unlock());
-    addEventListener('pointermove', (e) => {
-      if (!drag || H.cameraController) return;
-      drag.moved += Math.abs(e.movementX) + Math.abs(e.movementY);
-      view.tyaw = view.tyaw - e.movementX * 0.22;
-      view.tpitch = THREE.MathUtils.clamp(view.tpitch + e.movementY * 0.15, 32, 68);
-    });
-    addEventListener('pointerup', () => { if (drag && drag.moved < 6 && autoOpen && !H.cameraController) setOpen(!up); drag = null; });
 
     // WASD rotates camera 360 deg (A/D yaw, W/S pitch); Arrow keys walk hero camera-relatively along streets
     const WASD_KEYS = { KeyW: [0, 1], KeyS: [0, -1], KeyA: [-1, 0], KeyD: [1, 0] };
@@ -624,6 +661,10 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
     let heading = 0, heading0 = 0, yawRate = 0, lean = 0, leanV = 0; const vel = new THREE.Vector3();
     let looking = false;             // a look() review frame holds the camera until restart()
     let steering = null;             // steer(x, z): the wanted direction on the page, as if held on a stick
+    const joyInput = { x: 0, z: 0 }; // camera-relative virtual joystick input [-1..1, -1..1]
+    H.setJoyInput = (x, z) => { joyInput.x = x || 0; joyInput.z = z || 0; };
+    H.setHeroStride = (fn) => { H.heroStride = fn; };
+    H.unlockSound = () => sound.unlock();
     const DIST0 = view.dist;
     if (flags.WALK && hero) {
       // physical keys (e.code: any layout, caps lock or shift), no modifier chords, all released when the page loses
@@ -770,17 +811,23 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
         if (WASD_KEYS[c]) { rotYaw += WASD_KEYS[c][0]; rotPitch += WASD_KEYS[c][1]; }
         else if (ARROW_KEYS[c]) { rawX += ARROW_KEYS[c][0]; rawZ += ARROW_KEYS[c][1]; }
       }
+      if (Math.abs(joyInput.x) > 0.04 || Math.abs(joyInput.z) > 0.04) {
+        rawX += joyInput.x;
+        rawZ += joyInput.z;
+      }
       // WASD 360-degree camera orbit (A/D: continuous 360° yaw, W/S: pitch tilt)
       if (rotYaw) view.tyaw += rotYaw * 82 * dt;
       if (rotPitch) view.tpitch = THREE.MathUtils.clamp(view.tpitch + rotPitch * 46 * dt, 26, 74);
 
-      // Rotate Arrow-key walking input by current camera yaw so ArrowUp always walks into the view
+      // Rotate Arrow-key / virtual joystick walking input by current camera yaw so Up always walks into the view
       const camYaw = view.yaw * DEG;
       const cosY = Math.cos(camYaw), sinY = Math.sin(camYaw);
       let ix = rawX * cosY + rawZ * sinY;
       let iz = -rawX * sinY + rawZ * cosY;
       if (steering) [ix, iz] = steering;                       // steer(x, z): a scripted stick (a video along a route)
-      const il = Math.hypot(ix, iz), wx = il ? ix / il : 0, wz = il ? iz / il : 0;
+      const il = Math.hypot(ix, iz);
+      const mag = Math.min(1, il);
+      const wx = il ? (ix / il) * mag : 0, wz = il ? (iz / il) * mag : 0;
       if (il && !moved) { moved = true; if (focus && !focusAt) { focusFrom.copy(post.focus); focusBlend = 0; } }   // the lens eases from the overview's subject to him
       // velocity: a constant-rate approach to the wanted one
       const dvx = wx * SPEED - vel.x, dvz = wz * SPEED - vel.z, dvl = Math.hypot(dvx, dvz), maxDv = ACCEL * dt;
