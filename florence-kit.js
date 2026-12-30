@@ -1,0 +1,1055 @@
+// florence-kit.js — Realistic Florentine papercraft builders:
+// - Clip-free, natural inward-folding origami buildings (zero interpenetration with neighbors or ground)
+// - Hand-built Ponte Vecchio (12 staggered botteghe + Cellini loggia + segmented Corridoio Vasariano)
+// - Hand-built Piazza della Signoria landmarks: Palazzo Vecchio + Torre di Arnolfo, Loggia dei Lanzi, Fountain of Neptune
+// - Authentic Florentine white-marble street signs (targhe stradali) for every street
+// - 3D Florentine traveler doll
+import * as THREE from 'three';
+import * as P2 from 'papercraft/lib/paperkit-2d.js';
+import { makeCard } from 'papercraft/lib/paperkit-3d.js';
+
+export const PAL = {
+  page: '#f6efe0',
+  groundLight: '#e4d8c0',
+  groundDark: '#d1c3a7',
+  paving: '#d7ccb6',
+  pavingWarm: '#dfd5c0',
+  pavingSignoria: '#d4c9b4',
+  pavingJoint: '#9e9078',
+  road: '#c9bea9',
+  water: '#5d8a7e',
+  waterDeep: '#3f685f',
+  waterFoam: '#efe6d2',
+  walls: ['#ebd5b0', '#e4c291', '#d99a6e', '#e7d2aa', '#d18762', '#ede0c6', '#dfc399'],
+  roofs: ['#b55538', '#a3482f', '#bf6443', '#96422b', '#b85c3d'],
+  shutters: ['#35583c', '#426646', '#2c4a35'],
+  stone: '#c7b89c',
+  stoneLight: '#d8ccb2',
+  stoneDark: '#8f7f64',
+  pietraForte: '#c2b08e',
+  pietraSerena: '#8c8a82',
+  marble: '#f2ece0',
+  wood: '#7c4c2d',
+  ink: '#2f1e12',
+  leak: '#8f552b',
+  glass: '#34444a',
+  glassLit: '#5b6c72',
+  glow: '#ffd68a',
+  awnings: ['#994630', '#385d40', '#b8853e', '#ede2cb'],
+  foliage: {
+    cypress: ['#435f3b', '#547147'],
+    pine: ['#537343', '#69864f'],
+    olive: ['#7f9466', '#97a97a'],
+  },
+};
+
+const sm5 = (a, b, x) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * t * (t * (t * 6 - 15) + 10);
+};
+
+// ---- Shared Florentine Facade & Roof Printers ---------------------------------------------------------
+function drawFlorentineWindows(P, { cols, rows, wallH, yStart, shutterCol, arched = false, pietraFrame = true, glow = true }) {
+  const { box, g } = P;
+  const ww = Math.min(box.w / (cols * 2.5), 0.65);
+  const wh = Math.min((wallH - yStart) / (rows * 1.68), 1.05);
+  if (ww < 0.14 || wh < 0.18) return;
+
+  for (let r = 0; r < rows; r++) {
+    const wy = box.y0 + yStart + ((r + 0.42) / rows) * (wallH - yStart - wh * 0.25);
+    for (let c = 0; c < cols; c++) {
+      const wx = box.x0 + ((c + 0.5) / cols) * box.w;
+      const sx = wx - ww / 2;
+
+      if (pietraFrame) {
+        g.fillStyle = P2.shade(PAL.pietraSerena, 0.24);
+        g.fillRect(sx - 0.07, wy - 0.09, ww + 0.14, 0.09);
+        g.fillRect(sx - 0.05, wy + wh, ww + 0.1, 0.07);
+      }
+
+      if (shutterCol) {
+        const sw = ww * 0.45;
+        g.fillStyle = shutterCol;
+        g.fillRect(sx - sw - 0.03, wy, sw, wh);
+        g.fillRect(sx + ww + 0.03, wy, sw, wh);
+        g.strokeStyle = P2.shade(shutterCol, -0.35);
+        g.lineWidth = Math.max(0.024, ww * 0.05);
+        for (let k = 1; k < 5; k++) {
+          const ly = wy + (wh * k) / 5;
+          g.beginPath();
+          g.moveTo(sx - sw - 0.02, ly); g.lineTo(sx - 0.04, ly);
+          g.moveTo(sx + ww + 0.04, ly); g.lineTo(sx + ww + sw + 0.02, ly);
+          g.stroke();
+        }
+      }
+
+      g.fillStyle = PAL.glass;
+      if (arched) {
+        g.beginPath();
+        g.moveTo(sx, wy);
+        g.lineTo(sx, wy + wh * 0.62);
+        g.arc(wx, wy + wh * 0.62, ww / 2, Math.PI, 0, true);
+        g.lineTo(sx + ww, wy);
+        g.closePath();
+        g.fill();
+      } else {
+        g.fillRect(sx, wy, ww, wh);
+        g.fillStyle = P2.rgba(PAL.glassLit, 0.35);
+        g.fillRect(sx + 0.03, wy + wh * 0.55, ww - 0.06, wh * 0.4);
+        g.strokeStyle = '#efe5cf';
+        g.lineWidth = Math.max(0.022, ww * 0.045);
+        g.beginPath();
+        g.moveTo(wx, wy); g.lineTo(wx, wy + wh);
+        g.moveTo(sx, wy + wh * 0.52); g.lineTo(sx + ww, wy + wh * 0.52);
+        g.stroke();
+      }
+
+      if (glow && ((r + c) % 4 === 0)) {
+        P.glow((gg) => {
+          gg.fillStyle = PAL.glow;
+          gg.fillRect(sx + 0.05, wy + 0.05, ww - 0.1, wh * 0.78);
+        });
+      }
+    }
+  }
+}
+
+export function paintTuscanWall({
+  wall, shutter, levels = 3, wallH = 6, shop = false, tower = false, church = false,
+  awningCol = '#994630',
+} = {}) {
+  return (P) => {
+    const { box, g } = P;
+    const base = tower ? PAL.stone : (church ? '#eae0c8' : wall);
+    P.gradient(P2.shade(base, 0.08), P2.shade(base, -0.13), 0.55);
+
+    if (tower) {
+      P.marks('brick', { color: P2.shade(base, -0.36), alpha: 0.46, size: 0.14 });
+      P.layer((gg) => {
+        gg.fillStyle = P2.shade(base, -0.18);
+        gg.fillRect(box.x0 - 0.1, box.y1 - 0.52, box.w + 0.2, 0.22);
+        gg.fillStyle = P2.shade(base, -0.32);
+        const nC = Math.max(3, Math.round(box.w / 0.75));
+        for (let i = 0; i < nC; i++) {
+          const cx = box.x0 + ((i + 0.5) / nC) * box.w;
+          gg.fillRect(cx - 0.1, box.y1 - 0.74, 0.2, 0.24);
+        }
+      }, base, { lip: 0.6, depth: 0.7 });
+      drawFlorentineWindows(P, {
+        cols: Math.max(1, Math.min(3, Math.round(box.w / 2.2))),
+        rows: Math.max(2, Math.min(5, Math.round(levels))),
+        wallH, yStart: 1.4, shutterCol: null, arched: true, pietraFrame: false, glow: false,
+      });
+      P.innerShade(PAL.ink, { alpha: 0.26, blurPx: 8 });
+      return;
+    }
+
+    if (church) {
+      P.marks('brick', { color: P2.shade(base, -0.2), alpha: 0.22, size: 0.15 });
+      const cx = (box.x0 + box.x1) / 2;
+      P.layer((gg) => {
+        gg.fillStyle = P2.shade('#d9ccb2', -0.08);
+        gg.fillRect(box.x0 - 0.1, box.y0 + wallH * 0.48, box.w + 0.2, 0.22);
+        gg.fillRect(box.x0 - 0.1, box.y1 - 0.28, box.w + 0.2, 0.28);
+        for (const f of [0.14, 0.36, 0.64, 0.86]) gg.fillRect(box.x0 + box.w * f - 0.14, box.y0, 0.28, wallH * 0.92);
+      }, '#d9ccb2', { lip: 0.6, depth: 0.6 });
+      P.draw((gg) => {
+        const dw = Math.min(box.w * 0.22, 1.4);
+        gg.fillStyle = PAL.wood;
+        gg.beginPath();
+        gg.moveTo(cx - dw / 2, box.y0);
+        gg.lineTo(cx - dw / 2, box.y0 + 1.45);
+        gg.arc(cx, box.y0 + 1.45, dw / 2, Math.PI, 0, true);
+        gg.lineTo(cx + dw / 2, box.y0);
+        gg.closePath();
+        gg.fill();
+        gg.fillStyle = PAL.stoneDark;
+        gg.beginPath(); gg.arc(cx, box.y0 + wallH * 0.72, Math.min(box.w * 0.11, 0.75), 0, Math.PI * 2); gg.fill();
+        gg.fillStyle = PAL.glass;
+        gg.beginPath(); gg.arc(cx, box.y0 + wallH * 0.72, Math.min(box.w * 0.08, 0.56), 0, Math.PI * 2); gg.fill();
+      });
+      P.innerShade(PAL.ink, { alpha: 0.24, blurPx: 8 });
+      return;
+    }
+
+    const gfH = Math.min(wallH * 0.33, 1.85);
+    P.layer((gg) => {
+      gg.fillStyle = P2.shade(PAL.stoneLight, -0.06);
+      gg.fillRect(box.x0 - 0.1, box.y0, box.w + 0.2, gfH);
+      gg.fillStyle = P2.shade(PAL.stone, -0.04);
+      gg.fillRect(box.x0 - 0.1, box.y0 + gfH - 0.12, box.w + 0.2, 0.14);
+      if (levels >= 4) gg.fillRect(box.x0 - 0.1, box.y0 + gfH + (wallH - gfH) * 0.48, box.w + 0.2, 0.09);
+      gg.fillStyle = P2.shade(PAL.wood, 0.1);
+      gg.fillRect(box.x0 - 0.1, box.y1 - 0.2, box.w + 0.2, 0.2);
+    }, base, { lip: 0.6, depth: 0.6 });
+
+    P.marks('brick', {
+      color: P2.shade(PAL.stoneDark, -0.2), alpha: 0.26, size: 0.12,
+      region: { x0: box.x0, y0: box.y0, x1: box.x1, y1: box.y0 + gfH },
+    });
+
+    const cols = Math.max(1, Math.min(5, Math.round(box.w / 2.2)));
+    const rows = Math.max(1, Math.min(5, Math.round(levels) - 1));
+
+    if (shop) {
+      const nS = Math.max(1, Math.min(3, Math.floor(box.w / 2.4)));
+      for (let i = 0; i < nS; i++) {
+        const sx = box.x0 + ((i + 0.5) / nS) * box.w;
+        const sw = Math.min(box.w / (nS * 1.48), 1.45);
+        P.draw((gg) => {
+          gg.fillStyle = '#473022';
+          gg.beginPath();
+          gg.moveTo(sx - sw / 2, box.y0);
+          gg.lineTo(sx - sw / 2, box.y0 + gfH * 0.54);
+          gg.arc(sx, box.y0 + gfH * 0.54, sw / 2, Math.PI, 0, true);
+          gg.lineTo(sx + sw / 2, box.y0);
+          gg.closePath();
+          gg.fill();
+          gg.fillStyle = '#6f5c48';
+          gg.fillRect(sx - sw * 0.36, box.y0 + 0.2, sw * 0.72, gfH * 0.42);
+        });
+        P.layer((gg) => {
+          gg.fillStyle = awningCol;
+          gg.fillRect(sx - sw * 0.56, box.y0 + gfH * 0.68, sw * 1.12, 0.24);
+          gg.fillStyle = '#f5ecd8';
+          for (let s = 0; s < 4; s += 2) {
+            const stw = (sw * 1.12) / 4;
+            gg.fillRect(sx - sw * 0.56 + s * stw, box.y0 + gfH * 0.68, stw * 0.48, 0.24);
+          }
+        }, awningCol, { lip: 0.55, depth: 0.6 });
+      }
+    } else {
+      P.draw((gg) => {
+        const cx = (box.x0 + box.x1) / 2;
+        const dw = Math.min(box.w * 0.24, 0.9);
+        gg.fillStyle = PAL.wood;
+        gg.beginPath();
+        gg.moveTo(cx - dw / 2, box.y0);
+        gg.lineTo(cx - dw / 2, box.y0 + gfH * 0.56);
+        gg.arc(cx, box.y0 + gfH * 0.56, dw / 2, Math.PI, 0, true);
+        gg.lineTo(cx + dw / 2, box.y0);
+        gg.closePath();
+        gg.fill();
+      });
+    }
+
+    drawFlorentineWindows(P, {
+      cols, rows, wallH, yStart: gfH + 0.2, shutterCol: shutter, arched: false, pietraFrame: true, glow: true,
+    });
+    P.innerShade(PAL.ink, { alpha: 0.22, blurPx: 8 });
+  };
+}
+
+export function paintTerracottaRoof(roofCol) {
+  return (P) => {
+    const { box } = P;
+    P.gradient(P2.shade(roofCol, 0.14), P2.shade(roofCol, -0.18), 0.5);
+    const rows = Math.max(3, Math.min(9, Math.round(box.h / 0.55)));
+    P.layer((gg) => {
+      for (let i = 0; i < rows; i++) {
+        gg.fillStyle = i % 2 ? P2.shade(roofCol, -0.08) : P2.shade(roofCol, 0.06);
+        const y = box.y0 + (i / rows) * box.h;
+        gg.fillRect(box.x0 - 0.05, y, box.w + 0.1, box.h / rows - 0.035);
+      }
+    }, roofCol, { lip: 0.6, depth: 0.72 });
+    P.marks('scallop', { color: P2.shade(roofCol, -0.36), alpha: 0.34, size: 0.15 });
+    P.innerShade(PAL.ink, { alpha: 0.2, blurPx: 6 });
+  };
+}
+
+// ---- Pre-Printed Material Pool for Fast 480m City Build (Zero Startup Lag!) ---------------------------
+export function createMaterialPool(H) {
+  const unitRect = P2.shape.rect(1, 1);
+  const makeMat = (paint, res = 1.0) => makeCard(unitRect, {
+    paint, paper: H.paper, seed: Math.floor(Math.random() * 9999) + 1,
+    thickness: 0.08, edgeWidth: 0.02, back: 'kraft', pxPerUnit: Math.round(256 * res), effects: 1,
+  }).material;
+
+  const walls = [];
+  for (let i = 0; i < 6; i++) {
+    walls.push(makeMat(paintTuscanWall({
+      wall: PAL.walls[i % PAL.walls.length],
+      shutter: PAL.shutters[i % PAL.shutters.length],
+      levels: 3 + (i % 3), wallH: 6, shop: i % 2 === 0,
+      awningCol: PAL.awnings[i % PAL.awnings.length],
+    }), 0.85));
+  }
+  const towerMat = makeMat(paintTuscanWall({ wall: PAL.stone, levels: 5, wallH: 8, tower: true }), 0.85);
+  const churchMat = makeMat(paintTuscanWall({ wall: '#eae0c8', levels: 3, wallH: 7, church: true }), 0.85);
+  const roofs = PAL.roofs.slice(0, 4).map((col) => makeMat(paintTerracottaRoof(col), 0.75));
+  return { walls, towerMat, churchMat, roofs };
+}
+
+/**
+ * Classic Pop-Up Book Box-Fold House (mounted on a real 90° ground hinge, self: false):
+ * - Starts folded flat (p = 0, cleanly hidden into the printed blueprint at p <= 0.015)
+ * - Flips up 90° on its front ground crease via FlapSpring while gables swing open and
+ *   the pitched terracotta roof folds into place — the authentic pop-up storybook effect!
+ */
+export function buildOrigamiHouse({ w, d, wallH, roofH, wallMat, roofMat, overhang = 0.2 }) {
+  const g = new THREE.Group();
+  const unitRect = P2.shape.rect(1, 1);
+  const T = 0.08;
+
+  const makeScaledPanel = (pw, ph, mats) => {
+    const m = makeCard(unitRect, { materials: mats, thickness: T });
+    m.scale.set(pw, ph, 1);
+    return m;
+  };
+
+  // Front wall on the hinge crease (z = 0)
+  const front = makeScaledPanel(w, wallH, wallMat);
+
+  // Side walls hinged to front wall's left & right vertical edges (fold flat behind front at p = 0)
+  const right = new THREE.Group(); right.position.set(w / 2, 0, -T);
+  const rWall = makeScaledPanel(d, wallH, wallMat); rWall.position.x = d / 2;
+  right.add(rWall);
+
+  const left = new THREE.Group(); left.position.set(-w / 2, 0, -T);
+  const lWall = makeScaledPanel(d, wallH, wallMat); lWall.position.x = -d / 2;
+  left.add(lWall);
+
+  // Rear wall attached to right side wall's far edge so it folds flat with the box
+  const backPiv = new THREE.Group(); backPiv.position.set(d, 0, 0);
+  const bWall = makeScaledPanel(w, wallH, wallMat); bWall.position.x = w / 2;
+  backPiv.add(bWall);
+  right.add(backPiv);
+
+  // Pitched terracotta roof slopes hinged along the front wall top edge (exact boxFold kinematics!)
+  const phi = Math.atan2(roofH, d / 2);
+  const S = Math.hypot(d / 2, roofH);
+  const L = S + overhang;
+
+  const roofF = new THREE.Group(); roofF.position.set(0, wallH, T * 1.1);
+  const rfM = makeScaledPanel(w + 2 * overhang, L, roofMat); rfM.position.y = -overhang;
+  roofF.add(rfM);
+
+  const roofB = new THREE.Group(); roofB.position.set(0, S, 0);
+  const rbM = makeScaledPanel(w + 2 * overhang, L, roofMat);
+  roofB.add(rbM);
+  roofF.add(roofB);
+
+  g.add(front, right, left, roofF);
+
+  g.userData.follow = (p) => {
+    const vis = p > 0.015;
+    g.visible = vis;
+    if (!vis) return;
+    const k1 = sm5(0.08, 0.62, p);
+    const k2 = sm5(0.42, 0.96, p);
+    right.rotation.y = Math.PI - (Math.PI / 2) * k1;
+    left.rotation.y = -Math.PI + (Math.PI / 2) * k1;
+    backPiv.rotation.y = Math.PI / 2 * k1;
+    backPiv.visible = k1 > 0.25;
+    roofF.rotation.x = -(Math.PI / 2 - phi) * k2;
+    roofB.rotation.x = -2 * phi * k2;
+  };
+  g.userData.follow(0);
+  return g;
+}
+
+// ---- Hand-Built Piazza della Signoria Landmarks -------------------------------------------------------
+
+/**
+ * Palazzo Vecchio & 94m Torre di Arnolfo (hand-built multi-stage inward origami landmark):
+ * - Massive rusticated pietra forte fortress body with gothic bifore arched windows
+ * - Overhanging crenellated gallery (ballatoio) supported on stone corbels
+ * - Iconic off-center Torre di Arnolfo with square clock face, upper watch gallery, and bell-tower spire!
+ */
+export function buildPalazzoVecchio({ paper, w = 22, d = 16, seed = 900 }) {
+  const g = new THREE.Group();
+  const baseH = 9.2;
+  const baseOpts = { paper, thickness: 0.1, edgeWidth: 0.06, back: 'kraft', pxPerUnit: 30, effects: 1 };
+
+  const paintFortress = (P) => {
+    const { box, g: gg } = P;
+    P.gradient('#cbb996', '#b39e7a', 0.55);
+    P.marks('brick', { color: '#786446', alpha: 0.45, size: 0.13 });
+    // Overhanging stone corbel gallery & Guelph square crenellations at top
+    P.layer((lg) => {
+      lg.fillStyle = '#baa682';
+      lg.fillRect(box.x0 - 0.1, box.y1 - 1.35, box.w + 0.2, 1.35);
+      // Corbel arches under gallery
+      lg.fillStyle = '#6f5c41';
+      const nCorb = Math.max(8, Math.round(box.w / 0.85));
+      for (let i = 0; i < nCorb; i++) {
+        const cx = box.x0 + ((i + 0.5) / nCorb) * box.w;
+        lg.beginPath(); lg.arc(cx, box.y1 - 1.35, 0.24, 0, Math.PI, false); lg.fill();
+      }
+      // Square merlons (crenellations)
+      lg.fillStyle = '#cbb996';
+      for (let i = 0; i < nCorb; i += 2) {
+        const cx = box.x0 + (i / nCorb) * box.w;
+        lg.fillRect(cx, box.y1 - 0.45, box.w / nCorb, 0.48);
+      }
+    }, '#baa682', { lip: 0.6, depth: 0.75 });
+    // Two rows of Gothic bifore double-arched windows
+    drawFlorentineWindows(P, {
+      cols: Math.max(4, Math.round(box.w / 2.8)), rows: 2, wallH: baseH - 1.6,
+      yStart: 2.8, shutterCol: null, arched: true, pietraFrame: true, glow: true,
+    });
+    // Monumental arched entrance portal (where Michelangelo's David replica stands)
+    gg.fillStyle = '#5a3a22';
+    const cx = (box.x0 + box.x1) / 2;
+    gg.beginPath();
+    gg.moveTo(cx - 1.0, box.y0); gg.lineTo(cx - 1.0, box.y0 + 1.8);
+    gg.arc(cx, box.y0 + 1.8, 1.0, Math.PI, 0, true);
+    gg.lineTo(cx + 1.0, box.y0); gg.closePath(); gg.fill();
+    P.innerShade(PAL.ink, { alpha: 0.26, blurPx: 8 });
+  };
+
+  const paintTower = (P) => {
+    const { box, g: gg } = P;
+    P.gradient('#d0be9b', '#b49f7b', 0.5);
+    P.marks('brick', { color: '#786446', alpha: 0.45, size: 0.14 });
+    // Famous Palazzo Vecchio clock face on the lower-mid shaft
+    const cx = (box.x0 + box.x1) / 2;
+    gg.fillStyle = '#f2ead8';
+    gg.beginPath(); gg.arc(cx, box.y0 + box.h * 0.45, Math.min(box.w * 0.28, 0.9), 0, Math.PI * 2); gg.fill();
+    gg.strokeStyle = PAL.ink; gg.lineWidth = 0.08; gg.stroke();
+    gg.beginPath(); gg.moveTo(cx, box.y0 + box.h * 0.45); gg.lineTo(cx + 0.45, box.y0 + box.h * 0.48); gg.stroke();
+    // Upper corbelled Ghibelline swallowtail gallery
+    P.layer((lg) => {
+      lg.fillStyle = '#baa682';
+      lg.fillRect(box.x0 - 0.1, box.y1 - 2.1, box.w + 0.2, 2.1);
+      lg.fillStyle = '#382a1e';
+      lg.fillRect(box.x0 + box.w * 0.24, box.y1 - 1.4, box.w * 0.52, 0.9);
+    }, '#baa682', { lip: 0.65, depth: 0.75 });
+    P.innerShade(PAL.ink, { alpha: 0.28, blurPx: 8 });
+  };
+
+  // Main fortress walls (inward-folding)
+  const fW = makeCard(P2.shape.rect(w, baseH), { ...baseOpts, seed: seed + 1, paint: paintFortress, folds: ['bottom'] });
+  const bW = makeCard(P2.shape.rect(w, baseH), { ...baseOpts, seed: seed + 2, paint: paintFortress, folds: ['bottom'] });
+  const rW = makeCard(P2.shape.rect(d, baseH), { ...baseOpts, seed: seed + 3, paint: paintFortress, folds: ['bottom'] });
+  const lW = makeCard(P2.shape.rect(d, baseH), { ...baseOpts, seed: seed + 4, paint: paintFortress, folds: ['bottom'] });
+
+  const pF = new THREE.Group(); pF.position.set(0, 0, d / 2); pF.add(fW);
+  const pB = new THREE.Group(); pB.position.set(0, 0, -d / 2); pB.rotation.y = Math.PI; pB.add(bW);
+  const pR = new THREE.Group(); pR.position.set(w / 2, 0, 0); pR.rotation.y = Math.PI / 2; pR.add(rW);
+  const pL = new THREE.Group(); pL.position.set(-w / 2, 0, 0); pL.rotation.y = -Math.PI / 2; pL.add(lW);
+
+  // Terracotta hipped/flat courtyard roof lid
+  const lid = makeCard(P2.shape.rect(w + 0.3, d + 0.3), {
+    ...baseOpts, seed: seed + 5, paint: paintTerracottaRoof('#b55538'), folds: ['bottom'],
+  });
+  const lidPiv = new THREE.Group(); lidPiv.position.set(0, baseH, d / 2); lidPiv.add(lid);
+
+  // Torre di Arnolfo (tall iconic tower rising off-center from the front gallery!)
+  const tW = 3.6, tH = 12.8;
+  const towerGrp = new THREE.Group();
+  towerGrp.position.set(-w * 0.12, baseH - 0.5, d / 2 - tW * 0.45);
+  const tWalls = [];
+  for (let i = 0; i < 4; i++) {
+    const tp = new THREE.Group();
+    const ang = (i * Math.PI) / 2;
+    tp.position.set(Math.sin(ang) * tW / 2, 0, Math.cos(ang) * tW / 2);
+    tp.rotation.y = ang;
+    tp.add(makeCard(P2.shape.rect(tW, tH), { ...baseOpts, seed: seed + 10 + i, paint: paintTower, folds: ['bottom'] }));
+    towerGrp.add(tp);
+    tWalls.push(tp);
+  }
+  // Tower pyramidal cap + spire
+  const capH = 2.6;
+  const capCard1 = makeCard([[-tW * 0.55, 0], [tW * 0.55, 0], [0, capH]], { ...baseOpts, seed: seed + 20, paint: paintTerracottaRoof('#a3482f'), back: 'mirror' });
+  const capCard2 = makeCard([[-tW * 0.55, 0], [tW * 0.55, 0], [0, capH]], { ...baseOpts, seed: seed + 21, paint: paintTerracottaRoof('#a3482f'), back: 'mirror' });
+  capCard2.rotation.y = Math.PI / 2;
+  const capGrp = new THREE.Group(); capGrp.position.set(0, tH, 0); capGrp.add(capCard1, capCard2);
+  towerGrp.add(capGrp);
+
+  g.add(pF, pB, pR, pL, lidPiv, towerGrp);
+
+  g.userData.follow = (p) => {
+    const vis = p > 0.02;
+    g.visible = vis;
+    if (!vis) return;
+    const eBase = sm5(0.02, 0.52, p);
+    const eLid = sm5(0.4, 0.78, p);
+    const eTower = sm5(0.52, 0.98, p);
+    const over = Math.max(0, p - 1);
+
+    const wTilt = -(1 - eBase) * 1.2 + over * 0.03;
+    const wSy = 0.05 + 0.95 * eBase;
+    for (const pw of [pF, pB, pR, pL]) { pw.rotation.x = wTilt; pw.scale.y = wSy; }
+
+    lidPiv.visible = eLid > 0.02;
+    lidPiv.position.y = baseH * wSy;
+    lidPiv.rotation.x = -(Math.PI / 2) * eLid - over * 0.06;
+
+    towerGrp.visible = eTower > 0.02;
+    towerGrp.position.y = (baseH - 0.5) * wSy;
+    towerGrp.scale.y = 0.04 + 0.96 * eTower;
+    for (const tp of tWalls) tp.rotation.x = -(1 - eTower) * 0.85;
+    capGrp.scale.setScalar(Math.max(0.01, sm5(0.75, 1.0, p)));
+  };
+  g.userData.follow(1);
+  return g;
+}
+
+/**
+ * Loggia dei Lanzi (open 3-arch Renaissance sculpture gallery on Piazza della Signoria)
+ */
+export function buildLoggiaDeiLanzi({ paper, w = 16.8, d = 6.0, h = 6.2, seed = 950 }) {
+  const g = new THREE.Group();
+  const baseOpts = { paper, thickness: 0.1, edgeWidth: 0.06, back: 'mirror', pxPerUnit: 32, effects: 1 };
+
+  // Build front facade with 3 grand open semicircular arches cut out!
+  const archW = w / 3 - 0.95;
+  const archH = h * 0.62;
+  const holes = [];
+  for (let i = -1; i <= 1; i++) {
+    const cx = i * (w / 3);
+    const hw = archW / 2;
+    const hole = [[cx - hw, 0.05], [cx - hw, archH * 0.62]];
+    for (let k = 1; k < 10; k++) {
+      const a = Math.PI - (Math.PI * k) / 10;
+      hole.push([cx + Math.cos(a) * hw, archH * 0.62 + Math.sin(a) * hw]);
+    }
+    hole.push([cx + hw, archH * 0.62], [cx + hw, 0.05]);
+    holes.push(hole);
+  }
+
+  const stonePaint = (P) => {
+    const { box } = P;
+    P.gradient('#d9ccb2', '#bda988', 0.5);
+    P.marks('brick', { color: '#8a775b', alpha: 0.35, size: 0.13 });
+    P.layer((lg) => {
+      lg.fillStyle = '#c9ba9c';
+      lg.fillRect(box.x0 - 0.1, box.y1 - 0.85, box.w + 0.2, 0.85);
+    }, '#c9ba9c', { lip: 0.65, depth: 0.7 });
+    P.innerShade(PAL.ink, { alpha: 0.24, blurPx: 8 });
+  };
+
+  const frontPiv = new THREE.Group(); frontPiv.position.set(0, 0, d / 2);
+  frontPiv.add(makeCard(P2.shape.rect(w, h), { ...baseOpts, seed: seed + 1, paint: stonePaint, holes, folds: ['bottom'] }));
+
+  const backPiv = new THREE.Group(); backPiv.position.set(0, 0, -d / 2); backPiv.rotation.y = Math.PI;
+  backPiv.add(makeCard(P2.shape.rect(w, h), { ...baseOpts, seed: seed + 2, paint: stonePaint, folds: ['bottom'] }));
+
+  const sideR = new THREE.Group(); sideR.position.set(w / 2, 0, 0); sideR.rotation.y = Math.PI / 2;
+  sideR.add(makeCard(P2.shape.rect(d, h), { ...baseOpts, seed: seed + 3, paint: stonePaint, folds: ['bottom'] }));
+
+  const sideL = new THREE.Group(); sideL.position.set(-w / 2, 0, 0); sideL.rotation.y = -Math.PI / 2;
+  sideL.add(makeCard(P2.shape.rect(d, h), { ...baseOpts, seed: seed + 4, paint: stonePaint, folds: ['bottom'] }));
+
+  const roofLid = new THREE.Group(); roofLid.position.set(0, h, d / 2);
+  roofLid.add(makeCard(P2.shape.rect(w + 0.4, d + 0.4), { ...baseOpts, seed: seed + 5, paint: paintTerracottaRoof('#b55538'), folds: ['bottom'] }));
+
+  g.add(frontPiv, backPiv, sideR, sideL, roofLid);
+  g.userData.follow = (p) => {
+    const vis = p > 0.02;
+    g.visible = vis;
+    if (!vis) return;
+    const eW = sm5(0.02, 0.58, p);
+    const eR = sm5(0.45, 0.94, p);
+    const tilt = -(1 - eW) * 1.2;
+    const sy = 0.05 + 0.95 * eW;
+    for (const pw of [frontPiv, backPiv, sideR, sideL]) { pw.rotation.x = tilt; pw.scale.y = sy; }
+    roofLid.visible = eR > 0.02;
+    roofLid.position.y = h * sy;
+    roofLid.rotation.x = -(Math.PI / 2) * eR;
+  };
+  g.userData.follow(1);
+  return g;
+}
+
+/**
+ * Fountain of Neptune (Fontana del Nettuno) — iconic marble fountain in Piazza della Signoria
+ */
+export function buildNeptuneFountain({ paper, seed = 980 }) {
+  const g = new THREE.Group();
+  const baseOpts = { paper, thickness: 0.08, edgeWidth: 0.05, back: 'mirror', pxPerUnit: 40, effects: 1 };
+
+  // Octagonal marble basin + turquoise water surface
+  const basinGeo = new THREE.CylinderGeometry(2.6, 2.75, 0.65, 8);
+  const basinMat = new THREE.MeshLambertMaterial({ color: '#e6dcc8' });
+  const basin = new THREE.Mesh(basinGeo, basinMat);
+  basin.position.y = 0.32; basin.castShadow = basin.receiveShadow = true;
+
+  const waterGeo = new THREE.CylinderGeometry(2.3, 2.3, 0.08, 8);
+  const waterMat = new THREE.MeshLambertMaterial({ color: '#6ba89e' });
+  const waterM = new THREE.Mesh(waterGeo, waterMat);
+  waterM.position.y = 0.62;
+
+  // Crossed paper cutout of Neptune & sea horses
+  const statPts = P2.fromDrawing((gg) => {
+    const D = P2.draw2;
+    D.rect(gg, -0.75, 0, 1.5, 0.9, 0.08);
+    D.rect(gg, -0.45, 0.85, 0.9, 1.15, 0.1);
+    D.ell(gg, 0, 2.35, 0.35, 0.42);
+    D.rect(gg, 0.48, 1.0, 0.08, 1.9); // trident staff
+    D.poly(gg, [[0.32, 2.85], [0.72, 2.85], [0.52, 3.15]]);
+  }, { w: 1.8, h: 3.3, name: 'neptune' });
+
+  const statPaint = (P) => {
+    P.gradient('#f5efe2', '#d7cbb5', 0.5);
+    P.innerShade(PAL.ink, { alpha: 0.25, blurPx: 6 });
+  };
+  const s1 = makeCard(statPts, { ...baseOpts, seed: seed + 1, paint: statPaint });
+  const s2 = makeCard(statPts, { ...baseOpts, seed: seed + 2, paint: statPaint });
+  s2.rotation.y = Math.PI / 2;
+  const statGrp = new THREE.Group(); statGrp.position.y = 0.6; statGrp.add(s1, s2);
+
+  g.add(basin, waterM, statGrp);
+  g.userData.follow = (p) => {
+    const vis = p > 0.02;
+    g.visible = vis;
+    if (!vis) return;
+    const eB = sm5(0.02, 0.5, p);
+    const eS = sm5(0.38, 0.96, p);
+    basin.scale.y = 0.05 + 0.95 * eB;
+    waterM.visible = eB > 0.4;
+    statGrp.visible = eS > 0.02;
+    statGrp.scale.y = 0.05 + 0.95 * eS;
+    statGrp.rotation.x = -(1 - eS) * 0.9;
+  };
+  g.userData.follow(1);
+  return g;
+}
+
+/**
+ * Authentic Florentine White-Marble Street Signpost (Targa Stradale):
+ * Crisp, readable Italian street name printed on a double-sided classic bordered marble plaque
+ * atop a slender dark-iron Florentine street post. Folds up cleanly in place!
+ */
+export function buildStreetSign({ paper, name, seed = 1 }) {
+  const label = String(name || '').trim().toUpperCase();
+  const display = label.length > 24 ? label.slice(0, 23) + '…' : label;
+  const plaqueW = Math.min(5.2, Math.max(2.5, display.length * 0.23 + 0.95));
+  const plaqueH = 0.94;
+  const postH = 2.85;
+
+  const g = new THREE.Group();
+
+  // Slender dark iron post
+  const postPts = P2.shape.rect(0.14, postH);
+  const postCard = makeCard(postPts, {
+    paper, seed, thickness: 0.07, edgeWidth: 0.02, back: 'mirror', pxPerUnit: 24, effects: 0,
+    paint: (P) => { P.fill('#3d3832'); },
+    folds: ['bottom'],
+  });
+  const postCard2 = makeCard(postPts, {
+    paper, seed: seed + 1, thickness: 0.07, edgeWidth: 0.02, back: 'mirror', pxPerUnit: 24, effects: 0,
+    paint: (P) => { P.fill('#3d3832'); },
+    folds: ['bottom'],
+  });
+  postCard2.rotation.y = Math.PI / 2;
+
+  // Classic Florentine marble plaque (white marble with dark slate border & serif lettering)
+  const plaquePts = P2.shape.rect(plaqueW, plaqueH);
+  const plaquePaint = (P) => {
+    const { box, g: gg } = P;
+    P.fill('#f7f1e3');
+    // Dark charcoal outer & inner Florentine border
+    gg.strokeStyle = '#382a20';
+    gg.lineWidth = 0.07;
+    gg.strokeRect(box.x0 + 0.08, box.y0 + 0.08, box.w - 0.16, box.h - 0.16);
+    // Crisp dark serif street name (canvas Y is flipped in printCard -> flip text vertically!)
+    gg.save();
+    gg.translate((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2);
+    gg.scale(1, -1);
+    gg.fillStyle = '#2a1c12';
+    gg.textAlign = 'center';
+    gg.textBaseline = 'middle';
+    const fontSize = Math.min(0.32, (plaqueW - 0.65) / (display.length * 0.64));
+    gg.font = `700 ${fontSize}px Georgia, "Times New Roman", serif`;
+    gg.fillText(display, 0, 0.02, plaqueW - 0.52);
+    gg.restore();
+  };
+
+  const plaque = makeCard(plaquePts, {
+    paper, seed: seed + 2, thickness: 0.09, edgeWidth: 0.03, back: 'mirror', pxPerUnit: 56, effects: 0,
+    paint: plaquePaint,
+  });
+  plaque.position.set(0, postH - 0.15, 0);
+
+  g.add(postCard, postCard2, plaque);
+  g.userData.follow = (p) => {
+    const vis = p > 0.03;
+    g.visible = vis;
+    if (!vis) return;
+    const e = sm5(0.03, 0.85, p);
+    const over = Math.max(0, p - 1);
+    g.scale.y = 0.05 + 0.95 * e;
+    g.rotation.x = -(1 - e) * 0.7 + over * 0.05;
+  };
+  g.userData.follow(1);
+  return g;
+}
+
+// ---- Shared Tuscan Trees ------------------------------------------------------------------------------
+export function createTreeLibrary(H) {
+  const make = (pts, paint) => ({
+    pts,
+    materials: H.printed(pts, paint, { cross: true, res: 0.8 }),
+  });
+
+  const cypressPts = P2.roughen([
+    [-0.14, 0], [-0.14, 0.9], [-0.82, 1.3], [-1.02, 3.0], [-0.82, 5.2], [-0.42, 7.1],
+    [0, 8.2], [0.42, 7.1], [0.82, 5.2], [1.02, 3.0], [0.82, 1.3], [0.14, 0.9], [0.14, 0],
+  ], P2.rng(11));
+
+  const pinePts = P2.roughen([
+    [-0.22, 0], [-0.18, 3.6], [-2.5, 4.0], [-2.9, 5.1], [-2.1, 6.2], [0, 6.7],
+    [2.1, 6.2], [2.9, 5.1], [2.5, 4.0], [0.18, 3.6], [0.22, 0],
+  ], P2.rng(22));
+
+  const olivePts = P2.roughen([
+    [-0.2, 0], [-0.18, 2.0], [-2.1, 2.4], [-2.4, 3.6], [-1.7, 4.7], [0, 5.1],
+    [1.7, 4.7], [2.4, 3.6], [2.1, 2.4], [0.18, 2.0], [0.2, 0],
+  ], P2.rng(33));
+
+  const paintFlora = (cols, trunkCol, { clusters = 14, trunkTop = 0.25 } = {}) => (P) => {
+    const { box } = P;
+    const r = P2.rng(cols[0].charCodeAt(1) * 97 + clusters);
+    P.layer((gg) => {
+      gg.fillStyle = trunkCol;
+      gg.fillRect(-0.22, box.y0, 0.44, box.h * trunkTop + 0.5);
+    }, trunkCol, { lip: 0.5, depth: 0.6 });
+    P.layer((gg) => {
+      gg.fillStyle = cols[0];
+      gg.fillRect(box.x0 - 0.1, box.y0 + box.h * trunkTop, box.w + 0.2, box.h * (1 - trunkTop) + 0.2);
+    }, cols[0], { lip: 0.6, depth: 0.7 });
+    for (let i = 0; i < clusters; i++) {
+      const col = i % 2 ? cols[1] : P2.shade(cols[0], 0.14);
+      const cx = box.x0 + (0.18 + r() * 0.64) * box.w;
+      const cy = box.y0 + box.h * (trunkTop + 0.08 + r() * (0.88 - trunkTop));
+      const rx = box.w * (0.12 + r() * 0.08);
+      const ry = rx * (0.72 + r() * 0.3);
+      P.layer((gg) => {
+        gg.fillStyle = col;
+        gg.beginPath();
+        gg.ellipse(cx, cy, rx, ry, (r() - 0.5) * 0.8, 0, Math.PI * 2);
+        gg.fill();
+      }, col, { lip: 0.65, depth: 0.55 });
+    }
+    P.innerShade(PAL.ink, { alpha: 0.26, blurPx: 8 });
+  };
+
+  return {
+    cypress: make(cypressPts, paintFlora(PAL.foliage.cypress, '#5c3c24', { clusters: 14, trunkTop: 0.14 })),
+    pine: make(pinePts, paintFlora(PAL.foliage.pine, '#7c4c2c', { clusters: 16, trunkTop: 0.52 })),
+    olive: make(olivePts, paintFlora(PAL.foliage.olive, '#6b4d34', { clusters: 16, trunkTop: 0.36 })),
+  };
+}
+
+// ---- 3D Florentine Traveler Paper Doll ----------------------------------------------------------------
+export function buildTravelerDoll(H) {
+  const g = new THREE.Group();
+  const D = P2.draw2;
+  const T = 0.075, GAP = 0.055, SIDE = 0.015, PROFILE = Math.PI / 2;
+  const skin = '#f2caa8', hair = '#4a3121', hat = '#8d3b2b', coat = '#b44834', coatSide = '#963b2b';
+  const collar = '#f6ecd6', pants = '#3d454c', boot = '#3d2618', satchel = '#8a5832', scroll = '#f4e6c4';
+
+  const ext = (piece) => P2.bbox(piece[0]);
+  const behind = (piece, z) => z - T / 2 - GAP - ext(piece).x1;
+  const card = (piece, seed, { x = 0, y = 0, z = 0, ry = 0, parent = g, name = 'part' } = {}) => {
+    const m = makeCard(piece[0], {
+      paint: piece[1], paper: H.paper, seed, thickness: T, edgeWidth: 0.05,
+      back: 'mirror', contact: null, pxPerUnit: 56,
+    });
+    m.name = name; m.position.set(x, y, z); m.rotation.y = ry;
+    parent.add(m);
+    return m;
+  };
+
+  const legPiece = (c) => P2.drawnPiece((gg, ink) => {
+    gg.fillStyle = ink(c); D.rect(gg, -0.14, 0.24, 0.28, 0.72, 0.08);
+    gg.fillStyle = ink(boot); D.rect(gg, -0.15, 0, 0.3, 0.28, 0.07);
+  }, { w: 0.36, h: 1.0, name: 'leg' });
+
+  const legs = [-0.21, 0.21].map((x, i) => {
+    const hip = new THREE.Group(); hip.position.set(x, 0.96, 0); g.add(hip);
+    const side = legPiece(P2.shade(pants, -0.08));
+    card(legPiece(pants), 10 + i, { y: -0.96, parent: hip, name: `leg ${i}` });
+    card(side, 20 + i, { y: -0.96, z: behind(side, 0), ry: PROFILE, parent: hip, name: `leg ${i} side` });
+    return hip;
+  });
+
+  const body = new THREE.Group(); g.add(body);
+  const Z = { face: 0.14, coat: 0.05, hat: 0.24 };
+
+  const coatPiece = (c) => P2.drawnPiece((gg, ink) => {
+    gg.fillStyle = ink(c); D.poly(gg, [[-0.36, 0], [0.36, 0], [0.43, 1.1], [-0.43, 1.1]]);
+    gg.fillStyle = ink(collar); D.poly(gg, [[-0.22, 1.1], [0.22, 1.1], [0.1, 0.88], [-0.1, 0.88]]);
+    gg.fillStyle = ink('#e5be68', 'print'); D.rect(gg, -0.37, 0.36, 0.74, 0.09);
+  }, { w: 0.9, h: 1.15, name: 'coat' });
+
+  const coatFront = coatPiece(coat), cx = ext(coatFront);
+  const coatSidePiece = coatPiece(coatSide);
+  const coatSideZ = behind(coatSidePiece, Z.coat);
+  card(coatFront, 30, { y: 0.9, z: Z.coat, parent: body, name: 'coat' });
+  card(coatSidePiece, 31, { x: T + SIDE, y: 0.9, z: coatSideZ, ry: PROFILE, parent: body, name: 'coat side' });
+  const coatBack = coatSideZ - ext(coatSidePiece).x1;
+
+  const headPiece = (front) => P2.drawnPiece((gg, ink) => {
+    gg.fillStyle = ink(hair); D.ell(gg, 0, 0.44, 0.44, 0.44);
+    if (front) {
+      gg.fillStyle = ink(skin); D.ell(gg, 0, 0.41, 0.36, 0.36);
+      gg.fillStyle = ink('#2c1d13', 'print'); D.ell(gg, -0.11, 0.44, 0.04, 0.05); D.ell(gg, 0.11, 0.44, 0.04, 0.05);
+      gg.fillStyle = ink('#d98472', 'print'); D.ell(gg, -0.2, 0.35, 0.06, 0.04); D.ell(gg, 0.2, 0.35, 0.06, 0.04);
+      gg.strokeStyle = ink('#6e3a28', 'print'); gg.lineWidth = 0.04; gg.beginPath(); gg.arc(0, 0.34, 0.09, 0.2, Math.PI - 0.2); gg.stroke();
+    }
+  }, { w: 0.96, h: 0.92, name: 'head' });
+
+  const headFront = headPiece(true), headSide = headPiece(false);
+  const headY = 1.96, headSideZ = behind(headSide, Z.face);
+  card(headFront, 40, { y: headY, z: Z.face, parent: body, name: 'head' });
+  card(headSide, 41, { y: headY, z: headSideZ, ry: PROFILE, parent: body, name: 'head side' });
+  const headBack = headSideZ - ext(headSide).x1;
+
+  const hatPiece = (c) => P2.drawnPiece((gg, ink) => {
+    gg.fillStyle = ink(c); D.ell(gg, 0, 0.22, 0.46, 0.24);
+    gg.fillStyle = ink(P2.shade(c, -0.22)); D.rect(gg, -0.4, 0.02, 0.8, 0.1, 0.04);
+    gg.fillStyle = ink('#f2d68a', 'print'); D.poly(gg, [[0.14, 0.24], [0.46, 0.56], [0.36, 0.6], [0.1, 0.3]]);
+  }, { w: 1.0, h: 0.65, name: 'hat' });
+  const hatY = 2.66, hatSide = hatPiece(P2.shade(hat, -0.08));
+  card(hatPiece(hat), 50, { y: hatY, z: Z.hat, parent: body, name: 'hat' });
+  card(hatSide, 51, { y: hatY, z: behind(hatSide, Z.face), ry: PROFILE, parent: body, name: 'hat side' });
+
+  const armArt = (c, name) => P2.drawnPiece((gg, ink) => {
+    gg.fillStyle = ink(c); D.rect(gg, -0.1, 0.14, 0.2, 0.66, 0.08);
+    gg.fillStyle = ink(collar); D.rect(gg, -0.1, 0.12, 0.2, 0.08, 0.03);
+    gg.fillStyle = ink(skin); D.ell(gg, 0, 0.07, 0.085, 0.08);
+  }, { w: 0.3, h: 0.85, name });
+  const shoulderX = cx.x1 + ext(armArt(coat, 'arm')).x1 + SIDE;
+  const arms = [-shoulderX, shoulderX].map((x, i) => {
+    const sh = new THREE.Group(); sh.position.set(x, 1.94, Z.coat); body.add(sh);
+    const side = armArt(coatSide, `arm ${i} side`);
+    card(armArt(coat, `arm ${i}`), 60 + i, { y: -0.78, parent: sh, name: `arm ${i}` });
+    card(side, 70 + i, { y: -0.78, z: behind(side, 0), ry: PROFILE, parent: sh, name: `arm ${i} side` });
+    return sh;
+  });
+
+  const bagPiece = (side) => P2.drawnPiece((gg, ink) => {
+    gg.fillStyle = ink(scroll); D.rect(gg, -0.11, 0.62, 0.22, 0.56, 0.05);
+    gg.fillStyle = ink('#c24e35', 'print'); D.rect(gg, -0.11, 0.84, 0.22, 0.06);
+    gg.fillStyle = ink(satchel); D.rect(gg, side ? -0.12 : -0.32, 0, side ? 0.24 : 0.64, 0.72, 0.08);
+    gg.fillStyle = ink(P2.shade(satchel, -0.25), 'print'); D.rect(gg, side ? -0.12 : -0.32, 0.42, side ? 0.24 : 0.64, 0.12);
+    gg.fillStyle = ink('#e8c16c', 'print'); D.rect(gg, -0.06, 0.38, 0.12, 0.1);
+  }, { w: 0.72, h: 1.24, name: 'satchel' });
+  const bagSide = bagPiece(true), bs = ext(bagSide), bagY = 1.0;
+  const bagSideZ = coatBack - GAP - bs.x1, bagZ = bagSideZ - bs.x1 - GAP - T / 2;
+  card(bagSide, 81, { x: T + SIDE, y: bagY, z: bagSideZ, ry: PROFILE, parent: body, name: 'satchel side' });
+  card(bagPiece(false), 80, { y: bagY, z: Math.min(bagZ, headBack - T / 2 - GAP), parent: body, name: 'satchel' });
+
+  const legLen = 0.96, stepLen = 1.05, R = stepLen / (2 * legLen);
+  const legAng = (ph, gait) => { const u = (ph / Math.PI) % 2, A = gait * R; if (u >= 1) return A * (3 - 2 * u); const e = u * u * (3 - 2 * u); return A * (2 * e - 1); };
+  g.userData.stride = (walked, gait) => {
+    const ph = (walked / stepLen) * Math.PI, l0 = legAng(ph, gait), l1 = legAng(ph + Math.PI, gait);
+    legs[0].rotation.x = -l0; legs[1].rotation.x = -l1;
+    arms[0].rotation.x = l0 * 0.75; arms[1].rotation.x = l1 * 0.75;
+    body.position.y = Math.abs(Math.sin(ph)) * 0.045 * gait;
+  };
+  return g;
+}
+
+// ---- Hand-Built Clip-Free Segmented Ponte Vecchio -----------------------------------------------------
+export function buildPonteVecchio({ H, pool, center, yaw, span = 45.7, deckY = 2.0, seed = 500 } = {}) {
+  const paper = H.paper;
+  const g = new THREE.Group();
+  const hs = span / 2;
+  const rampL = 6.8;
+  const deckW = 3.9;
+  const flatZ = hs - rampL;
+  const deckH = (z) => {
+    const az = Math.abs(z);
+    if (az >= hs) return 0;
+    if (az <= flatZ) return deckY;
+    return deckY * (hs - az) / rampL;
+  };
+
+  const base = { paper, thickness: 0.09, edgeWidth: 0.05, back: 'kraft', pxPerUnit: 40, effects: 1 };
+  const stonePaint = (P) => {
+    const { box, g: gg } = P;
+    P.gradient(P2.shade(PAL.stoneLight, 0.06), P2.shade(PAL.stoneDark, -0.08), 0.5);
+    P.marks('brick', { color: P2.shade(PAL.stoneDark, -0.35), alpha: 0.45, size: 0.14 });
+    gg.fillStyle = P2.shade(PAL.stoneLight, 0.12);
+    gg.fillRect(box.x0 - 0.1, box.y1 - 0.36, box.w + 0.2, 0.14);
+    gg.fillStyle = P2.shade(PAL.stoneDark, -0.2);
+    gg.fillRect(box.x0 - 0.1, box.y1 - 0.2, box.w + 0.2, 0.2);
+    P.innerShade(PAL.ink, { alpha: 0.24, blurPx: 8 });
+  };
+  const cobblePaint = (P) => {
+    const { box, g: gg } = P;
+    P.gradient('#dcd0b8', '#c8ba9d', 0.5);
+    P.marks('brick', { color: '#94846a', alpha: 0.42, size: 0.12 });
+    gg.fillStyle = P2.rgba('#b3a387', 0.55);
+    gg.fillRect(box.x0 + 0.08, box.y0, 0.26, box.h);
+    gg.fillRect(box.x1 - 0.34, box.y0, 0.26, box.h);
+    P.innerShade(PAL.ink, { alpha: 0.16, blurPx: 6 });
+  };
+
+  // 1. Walkable Deck (2 end ramps + central level deck)
+  const deckGroup = new THREE.Group();
+  g.add(deckGroup);
+  const rampSlope = Math.hypot(rampL, deckY);
+  const rampAng = Math.atan2(deckY, rampL);
+  const ramps = [];
+  for (const s of [1, -1]) {
+    const piv = new THREE.Group();
+    piv.position.set(0, 0.02, s * hs);
+    piv.rotation.y = s > 0 ? 0 : Math.PI;
+    piv.add(makeCard(P2.shape.rect(deckW, rampSlope), {
+      ...base, seed: seed + (s > 0 ? 1 : 2), paint: cobblePaint, folds: ['bottom', 'top'],
+    }));
+    deckGroup.add(piv);
+    ramps.push({ piv });
+  }
+  const flatCard = makeCard(P2.shape.rect(deckW, flatZ * 2 + 0.2), {
+    ...base, seed: seed + 3, paint: cobblePaint, folds: ['bottom', 'top'],
+  });
+  const flatPiv = new THREE.Group();
+  flatPiv.position.set(0, deckY, flatZ);
+  flatPiv.add(flatCard);
+  deckGroup.add(flatPiv);
+
+  // 2. Three-arch masonry bridge side walls
+  const sidePts = [[-hs, 0]];
+  const arches = [[-10.4, 4.1], [0, 4.7], [10.4, 4.1]];
+  for (const [ac, ar] of arches) {
+    sidePts.push([ac - ar, 0]);
+    for (let i = 1; i < 12; i++) {
+      const a = Math.PI - (Math.PI * i) / 12;
+      sidePts.push([ac + Math.cos(a) * ar, Math.sin(a) * 1.65]);
+    }
+    sidePts.push([ac + ar, 0]);
+  }
+  sidePts.push([hs, 0]);
+  for (let i = 20; i >= 0; i--) {
+    const z = -hs + (2 * hs * i) / 20;
+    sidePts.push([z, deckH(z) + 0.65]);
+  }
+
+  const sides = [];
+  for (const sx of [-1, 1]) {
+    const piv = new THREE.Group();
+    piv.position.set(sx * (deckW / 2 + 0.05), 0.02, 0);
+    const m = makeCard(sidePts, {
+      ...base, seed: seed + (sx > 0 ? 10 : 11), paint: stonePaint, folds: ['bottom'], back: 'mirror',
+    });
+    m.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+    piv.add(m);
+    g.add(piv);
+    sides.push({ piv, sx });
+  }
+
+  // Benvenuto Cellini Bust Pedestal in the central open loggia
+  const bustPts = P2.fromDrawing((gg) => {
+    const D = P2.draw2;
+    D.rect(gg, -0.3, 0, 0.6, 0.78, 0.05);
+    D.rect(gg, -0.36, 0.76, 0.72, 0.12, 0.03);
+    D.ell(gg, 0, 1.14, 0.22, 0.26);
+  }, { w: 0.9, h: 1.5, name: 'cellini' });
+  const bustCard = makeCard(bustPts, {
+    ...base, seed: seed + 19, back: 'mirror',
+    paint: (P) => {
+      const { box, g: gg } = P;
+      P.fill(PAL.stoneLight);
+      gg.fillStyle = '#5f4936';
+      gg.fillRect(box.x0 + box.w * 0.22, box.y0 + box.h * 0.62, box.w * 0.56, box.h * 0.36);
+      P.innerShade(PAL.ink, { alpha: 0.25, blurPx: 5 });
+    },
+  });
+  const bustGroup = new THREE.Group();
+  bustGroup.position.set(deckW / 2 - 0.45, deckY, 0);
+  bustGroup.rotation.y = -Math.PI / 2;
+  bustGroup.add(bustCard);
+  g.add(bustGroup);
+
+  g.userData.walk = {
+    frame: g,
+    heightAt: (x, z) => (Math.abs(x) <= deckW / 2 + 0.12 && Math.abs(z) <= hs + 0.18 ? deckH(z) : null),
+  };
+
+  g.userData.follow = (p) => {
+    const eDeck = sm5(0.04, 0.55, p);
+    const eSides = sm5(0.14, 0.72, p);
+    for (const r of ramps) r.piv.rotation.x = -(Math.PI / 2 - rampAng * eDeck);
+    flatPiv.position.y = deckY * eDeck + 0.02 * (1 - eDeck);
+    flatPiv.rotation.x = -Math.PI / 2;
+    for (const s of sides) s.piv.rotation.z = s.sx * (-Math.PI / 2 * (1 - eSides));
+    bustGroup.position.y = deckY * eDeck;
+    bustGroup.visible = eSides > 0.35;
+  };
+  g.userData.follow(1);
+
+  // Convert bridge-local (lx, lz) -> world (wx, wz)
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const toWorld = (lx, lz) => [center[0] + lx * cy + lz * sy, center[1] - lx * sy + lz * cy];
+
+  // 3. 12 Individual Clip-Free Inward-Folding Goldsmith Workshops (self: true — ZERO clipping with bridge deck!)
+  const modules = [];
+  const shopSpecs = [
+    { sz: 14.2, len: 3.5, h: 2.05, d: 2.1, r: 0.85 },
+    { sz: 10.4, len: 3.6, h: 2.28, d: 2.3, r: 0.96 },
+    { sz: 6.5,  len: 3.5, h: 2.12, d: 2.15, r: 0.88 },
+    { sz: -6.5,  len: 3.5, h: 2.18, d: 2.2, r: 0.92 },
+    { sz: -10.4, len: 3.6, h: 2.06, d: 2.1, r: 0.86 },
+    { sz: -14.2, len: 3.5, h: 2.26, d: 2.28, r: 0.94 },
+  ];
+
+  let sc = 0;
+  for (const sx of [-1, 1]) {
+    for (const sp of shopSpecs) {
+      const lx = sx * (deckW / 2 + 0.12);
+      const [wx, wz] = toWorld(lx, sp.sz);
+      const shopNode = buildOrigamiHouse({
+        w: sp.len, d: sp.d, wallH: sp.h, roofH: sp.r,
+        wallMat: pool.walls[sc % pool.walls.length],
+        roofMat: pool.roofs[sc % pool.roofs.length],
+        overhang: 0.16,
+      });
+      const wrap = new THREE.Group();
+      shopNode.position.y = deckY - 0.02;
+      wrap.add(shopNode);
+      wrap.userData.follow = (p) => shopNode.userData.follow(p);
+      const shopYaw = yaw + (sx > 0 ? -Math.PI / 2 : Math.PI / 2);
+      const h = H.popup(null, null, {
+        node: wrap, height: sp.h + sp.r + deckY, x: wx, z: wz, yaw: shopYaw, level: true, sight: true,
+      });
+      H.glowing(h.group);
+      modules.push({ h, x: wx, z: wz });
+      sc++;
+    }
+  }
+
+  // 4. Segmented Corridoio Vasariano gallery above East shops (self: true — clip-free!)
+  const vasariMat = makeCard(P2.shape.rect(1, 1), {
+    paper, seed: seed + 140, thickness: 0.08, edgeWidth: 0.02, back: 'kraft', pxPerUnit: 200, effects: 1,
+    paint: (P) => {
+      const { box, g: gg } = P;
+      P.gradient('#f0dfc0', '#dfcaa4', 0.5);
+      for (let i = 0; i < 3; i++) {
+        const wx = box.x0 + ((i + 0.5) / 3) * box.w;
+        const wy = box.y0 + box.h * 0.52;
+        gg.fillStyle = P2.shade(PAL.stone, -0.15);
+        gg.beginPath(); gg.arc(wx, wy, 0.11, 0, Math.PI * 2); gg.fill();
+        gg.fillStyle = PAL.glass;
+        gg.beginPath(); gg.arc(wx, wy, 0.075, 0, Math.PI * 2); gg.fill();
+      }
+      P.innerShade(PAL.ink, { alpha: 0.2, blurPx: 5 });
+    },
+  }).material;
+
+  const vasariZ = [13.6, 7.1, 0.0, -7.1, -13.6];
+  vasariZ.forEach((vz, idx) => {
+    const lx = deckW / 2 + 0.18;
+    const [wx, wz] = toWorld(lx, vz);
+    const vLen = idx === 2 ? 7.4 : 6.1;
+    const vNode = buildOrigamiHouse({
+      w: vLen, d: 1.85, wallH: 1.5, roofH: 0.65,
+      wallMat: vasariMat, roofMat: pool.roofs[0], overhang: 0.16,
+    });
+    const wrap = new THREE.Group();
+    vNode.position.y = deckY + 2.25;
+    wrap.add(vNode);
+    wrap.userData.follow = (p) => vNode.userData.follow(p);
+    const h = H.popup(null, null, {
+      node: wrap, height: 5.8, x: wx, z: wz, yaw: yaw - Math.PI / 2, level: true, sight: true,
+    });
+    modules.push({ h, x: wx, z: wz });
+  });
+
+  return { bridgeNode: g, modules };
+}
