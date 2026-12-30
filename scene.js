@@ -13,7 +13,7 @@ import {
   PAL, CHARACTER_ROSTER, createMaterialPool, buildOrigamiHouse, createTreeLibrary,
   buildCharacterDoll, buildPonteVecchio, buildPalazzoVecchio,
   buildLoggiaDeiLanzi, buildNeptuneFountain, buildStreetSign,
-} from './florence-kit.js?v=15';
+} from './florence-kit.js?v=16';
 
 const DATA = await fetch('./data/florence-scene.json?v=10').then((r) => r.json());
 const S = 0.45; // 1 real metre -> 0.45 world units (480m -> 216 units)
@@ -97,14 +97,14 @@ const revealItems = [];
 let bridgeHandle = null;
 let foldBackEnabled = true;
 
-// Skip raw OSM sub-parts of hand-built landmarks (Ponte Vecchio, Corridoio Vasariano, Palazzo Vecchio, Loggia dei Lanzi)
+// Skip raw OSM sub-parts of hand-built landmarks (Ponte Vecchio, Corridoio Vasariano, Palazzo Vecchio, Torre di Arnolfo, Loggia dei Lanzi, Uffizi)
 function isHandBuiltOverride(b) {
   const id = String(b.id || '');
   const n = String(b.n || '');
   if (id === 'w1570365121' || id.startsWith('r2302812.')) return true;
   if (id.startsWith('r21744598') || id.startsWith('r21744599') || id.startsWith('r21744600') || id === 'r21744601') return true;
-  if (id === 'w361442652' || id === 'r1461712' || id === 'w43284457') return true;
-  if (/palazzo vecchio|loggia dei lanzi|corridoio vasariano/i.test(n)) return true;
+  if (id === 'w361442652' || id === 'w361442653' || id === 'r1461712' || id === 'w43284457' || id === 'w477279033') return true;
+  if (/palazzo vecchio|torre di arnolfo|loggia dei lanzi|corridoio vasariano|galleria degli uffizi/i.test(n)) return true;
   if ((b.min || 0) > 2) return true;
   return false;
 }
@@ -349,24 +349,49 @@ const pool = createMaterialPool(H);
   }
 }
 
-// ---- 4. Hand-Built Piazza della Signoria Landmarks (Palazzo Vecchio, Loggia dei Lanzi, Neptune) -------
+// ---- 4. Hand-Built Piazza della Signoria & Uffizi Landmarks (Exact OSM Blueprint Alignment!) ----------
 {
-  // Palazzo Vecchio & 94m Torre di Arnolfo (oriented facing west-northwest into Piazza della Signoria)
-  const pvX = 56.5, pvZ = -21.8, pvYaw = -1.16;
-  const palazzoNode = buildPalazzoVecchio({ paper: H.paper, w: 22.0, d: 18.0, seed: 900 });
+  // Palazzo Vecchio & 94m Torre di Arnolfo — aligned to exact OSM w361442652 OBB (50.19, -22.10, 22.80 x 13.03)
+  const pvX = 50.19, pvZ = -22.10, pvYaw = 1.3688 - Math.PI;
+  const palazzoNode = buildPalazzoVecchio({ paper: H.paper, w: 22.8, d: 13.0, seed: 900 });
   const hPalazzo = H.popup(null, null, {
     node: palazzoNode, height: 22.0, x: pvX, z: pvZ, yaw: pvYaw, self: true, sight: true,
   });
   H.glowing(hPalazzo.group);
   revealItems.push({ h: hPalazzo, x: pvX, z: pvZ, isBridgeDeck: false, target: 0, flipT: -9, jit: 0 });
 
-  // Loggia dei Lanzi (3 tall open stone arches facing north into Piazza della Signoria)
-  const lgX = 29.1, lgZ = -17.1, lgYaw = Math.PI + 0.4;
-  const loggiaNode = buildLoggiaDeiLanzi({ paper: H.paper, w: 17.2, d: 6.0, h: 6.0, seed: 950 });
+  // Loggia dei Lanzi — aligned to exact OSM w43284457 OBB (29.11, -17.05, 17.64 x 6.23, arches facing Piazza della Signoria)
+  const lgX = 29.11, lgZ = -17.05, lgYaw = Math.PI - 0.3971;
+  const loggiaNode = buildLoggiaDeiLanzi({ paper: H.paper, w: 17.64, d: 6.23, h: 6.2, seed: 950 });
   const hLoggia = H.popup(null, null, {
     node: loggiaNode, height: 6.5, x: lgX, z: lgZ, yaw: lgYaw, self: true, sight: true,
   });
   revealItems.push({ h: hLoggia, x: lgX, z: lgZ, isBridgeDeck: false, target: 0, flipT: -9, jit: 0.02 });
+
+  // Galleria degli Uffizi (U-shaped Renaissance gallery wings around open Piazzale degli Uffizi courtyard!)
+  const uCx = 28.74, uCz = 21.15, uAxX = -0.4675, uAxZ = 0.8840, uVx = -uAxZ, uVz = uAxX;
+  const uYawLong = Math.atan2(-uAxZ, uAxX) + Math.PI; // parallel to long wings, cos(yaw) > 0
+  const uYawSouth = uYawLong - Math.PI / 2;           // perpendicular south Arno loggia
+  const addUffiziWing = (u, v, w, d, yaw, idx) => {
+    const cx = uCx + u * uAxX + v * uVx;
+    const cz = uCz + u * uAxZ + v * uVz;
+    const node = buildOrigamiHouse({
+      w, d, wallH: 6.8, roofH: 1.4,
+      wallMat: pool.walls[idx % pool.walls.length],
+      roofMat: pool.roofs[idx % pool.roofs.length],
+      overhang: 0.18,
+    });
+    const nx = Math.sin(yaw), nz = Math.cos(yaw);
+    const h = H.popup(null, null, {
+      node, height: 8.4, x: cx + nx * (d * 0.5), z: cz + nz * (d * 0.5), yaw, level: true, sight: true,
+    });
+    H.glowing(h.group);
+    revealItems.push({ h, x: cx, z: cz, isBridgeDeck: false, target: 0, flipT: -9, jit: (rnd() - 0.5) * 0.05 });
+  };
+  // West Wing (3 segments), East Wing (3 segments), and South Arno Loggia
+  for (let i = 0; i < 3; i++) addUffiziWing(-20.5 + i * 20.5, 12.5, 20.0, 8.0, uYawLong, i);
+  for (let i = 0; i < 3; i++) addUffiziWing(-21.5 + i * 21.0, -13.0, 20.5, 8.8, uYawLong, i + 3);
+  addUffiziWing(31.5, 0.0, 21.5, 6.6, uYawSouth, 1);
 
   // Fountain of Neptune (Fontana del Nettuno) on Piazza della Signoria
   const nfX = 41.0, nfZ = -36.0;
