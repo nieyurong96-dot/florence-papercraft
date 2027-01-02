@@ -36,62 +36,157 @@
     pointer-events: none;
   }
 
-  /* Top-left title badge */
+  /* Compact top-left title badge */
   .badge {
     pointer-events: none;
-    background: var(--paper); border: 1px solid var(--border);
-    border-radius: 10px; padding: 10px 14px; color: var(--ink);
-    box-shadow: 0 3px 12px rgba(52, 33, 19, 0.14); max-width: 296px;
-    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    background: rgba(250, 245, 234, 0.82); border: 1px solid var(--border);
+    border-radius: 10px; padding: 7px 11px; color: var(--ink);
+    box-shadow: 0 2px 10px rgba(52, 33, 19, 0.12); max-width: 214px;
+    backdrop-filter: blur(7px); -webkit-backdrop-filter: blur(7px);
   }
-  .badge .sub { font: 600 10px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); }
-  .badge h1 { margin: 3px 0 4px; font: 700 17px/1.18 Georgia, "Songti SC", serif; letter-spacing: -0.01em; }
-  .badge p { margin: 0; font-size: 12px; line-height: 1.42; color: var(--ink-soft); }
+  .badge h1 { margin: 0 0 2px; font: 700 14px/1.2 Georgia, "Songti SC", serif; letter-spacing: -0.01em; white-space: nowrap; }
+  .badge p {
+    margin: 0; font-size: 11px; line-height: 1.3; color: var(--ink-soft);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 192px;
+  }
 
-  /* Top-right Scene Control Dock (positioned cleanly below Xiaohongshu native close/capsule button!) */
+  /* Compact Top-Right Stack: Mini Audio/Help/Collapse Pills + Collapsible Slim Control Card */
+  .right-stack {
+    position: fixed; right: calc(14px + var(--safe-right)); top: calc(14px + var(--safe-top));
+    z-index: 7; display: flex; flex-direction: column; align-items: flex-end; gap: 7px;
+    pointer-events: none;
+  }
+  .top-pills {
+    pointer-events: auto; display: flex; align-items: center; gap: 5px;
+  }
+  .pill-btn {
+    appearance: none; border: 1px solid var(--border); border-radius: 999px;
+    background: rgba(250, 245, 234, 0.86); color: var(--ink);
+    height: 30px; padding: 0 10px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    font: 600 11px/1 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    cursor: pointer; box-shadow: 0 2px 8px rgba(52, 33, 19, 0.12);
+    backdrop-filter: blur(7px); -webkit-backdrop-filter: blur(7px);
+    transition: background .15s, border-color .15s, transform .1s, color .15s;
+  }
+  .pill-btn:hover { background: var(--paper-hover); }
+  .pill-btn:active { transform: scale(0.95); }
+  .pill-btn.icon-only { width: 30px; padding: 0; font-size: 13px; }
+  .pill-btn.active {
+    background: var(--accent); color: #fff8ea; border-color: var(--accent-dark);
+    box-shadow: 0 2px 8px rgba(156, 71, 48, 0.24);
+  }
+  .eq-bars { display: inline-flex; align-items: flex-end; gap: 1.5px; height: 11px; }
+  .eq-bars span {
+    width: 2px; height: 4px; background: currentColor; border-radius: 1px;
+    opacity: 0.55; transition: height .15s;
+  }
+  .pill-btn.active .eq-bars span { opacity: 1; animation: eqBounce 0.9s ease-in-out infinite; }
+  .pill-btn.active .eq-bars span:nth-child(2) { animation-delay: -0.3s; }
+  .pill-btn.active .eq-bars span:nth-child(3) { animation-delay: -0.6s; }
+  @keyframes eqBounce {
+    0%, 100% { height: 3px; }
+    50% { height: 11px; }
+  }
+
   .ctrl-dock {
-    position: fixed; right: calc(16px + var(--safe-right)); top: calc(64px + var(--safe-top));
-    z-index: 7; width: 206px; display: flex; flex-direction: column; gap: 8px;
-    background: var(--paper); border: 1px solid var(--border);
-    border-radius: 12px; padding: 9px 10px 10px;
-    box-shadow: 0 4px 16px rgba(52, 33, 19, 0.14);
+    pointer-events: auto; width: 168px; display: flex; flex-direction: column; gap: 6px;
+    background: rgba(250, 245, 234, 0.84); border: 1px solid var(--border);
+    border-radius: 11px; padding: 7px 8px 8px;
+    box-shadow: 0 3px 12px rgba(52, 33, 19, 0.13);
     backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-    transition: width .2s ease, padding .2s ease;
+    transition: opacity .18s ease, transform .18s ease;
   }
-  .ctrl-dock-head {
+  .ctrl-dock.collapsed { display: none; }
+
+  /* Compact Audio Mixer Popover (Independent BGM & SFX/Ambience Volume Controls) */
+  .audio-dock {
+    pointer-events: auto; width: 204px; display: none; flex-direction: column; gap: 7px;
+    background: rgba(250, 245, 234, 0.92); border: 1px solid var(--border);
+    border-radius: 11px; padding: 8px 10px 9px;
+    box-shadow: 0 6px 18px rgba(52, 33, 19, 0.18);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
+  .audio-dock.open { display: flex; }
+  .audio-head {
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
-    padding: 0 2px 4px; border-bottom: 1px dashed rgba(118, 84, 52, 0.24);
+    padding-bottom: 4px; border-bottom: 1px dashed rgba(118, 84, 52, 0.22);
   }
-  .ctrl-dock-title {
-    font: 700 11px/1.2 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
-    letter-spacing: .06em; color: var(--ink-soft);
+  .audio-title {
+    font: 700 10.5px/1.2 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    letter-spacing: .05em; color: var(--ink);
   }
-  .ctrl-toggle {
-    appearance: none; border: none; background: transparent; color: var(--ink-soft);
-    font-size: 13px; line-height: 1; padding: 2px 4px; cursor: pointer; border-radius: 4px;
+  .audio-all-btn {
+    appearance: none; border: 1px solid rgba(118, 84, 52, 0.26); border-radius: 999px;
+    background: rgba(255, 252, 245, 0.8); color: var(--ink-soft);
+    padding: 2px 7px; cursor: pointer;
+    font: 600 9.5px/1.2 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    transition: background .15s, color .15s, border-color .15s;
   }
-  .ctrl-toggle:hover { background: rgba(118, 84, 52, 0.12); }
-  .ctrl-body { display: flex; flex-direction: column; gap: 8px; }
-  .ctrl-group {
-    display: flex; flex-direction: column; gap: 5px;
+  .audio-all-btn:hover { background: var(--paper-hover); color: var(--ink); border-color: rgba(118, 84, 52, 0.45); }
+  .audio-row { display: flex; flex-direction: column; gap: 3px; }
+  .audio-row-top { display: flex; align-items: center; gap: 6px; }
+  .audio-mute-btn {
+    appearance: none; border: 1px solid rgba(118, 84, 52, 0.22); border-radius: 6px;
+    background: rgba(255, 252, 245, 0.85); color: var(--ink);
+    width: 22px; height: 22px; padding: 0; font-size: 12px; line-height: 1;
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; flex-shrink: 0; position: relative;
+    transition: opacity .15s, background .15s, border-color .15s;
   }
+  .audio-mute-btn:hover { background: var(--paper-hover); }
+  .audio-mute-btn.muted { opacity: 0.45; }
+  .audio-mute-btn.muted::after {
+    content: ""; position: absolute; left: 2px; right: 2px; top: 50%; height: 1.5px;
+    background: var(--accent); transform: rotate(-35deg); border-radius: 1px;
+  }
+  .audio-name {
+    flex: 1; min-width: 0;
+    font: 600 10.5px/1.2 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    color: var(--ink); white-space: nowrap;
+  }
+  .audio-pct {
+    font: 600 10px/1.2 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    color: var(--ink-soft); font-variant-numeric: tabular-nums; min-width: 28px; text-align: right;
+  }
+  .audio-slider {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 4px; border-radius: 999px;
+    background: rgba(118, 84, 52, 0.22); accent-color: var(--accent); cursor: pointer;
+    margin: 2px 0;
+  }
+  .audio-slider::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 14px; height: 14px; border-radius: 50%;
+    background: var(--accent); border: 1.5px solid #fff8ea;
+    box-shadow: 0 1px 4px rgba(52, 33, 19, 0.28); cursor: pointer;
+  }
+  .audio-slider::-moz-range-thumb {
+    width: 14px; height: 14px; border-radius: 50%;
+    background: var(--accent); border: 1.5px solid #fff8ea;
+    box-shadow: 0 1px 4px rgba(52, 33, 19, 0.28); cursor: pointer;
+  }
+  .audio-note {
+    font: 500 9.5px/1.25 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    color: var(--ink-soft); text-align: center; padding-top: 2px;
+    border-top: 1px dashed rgba(118, 84, 52, 0.16);
+  }
+  .ctrl-body { display: flex; flex-direction: column; gap: 6px; }
+  .ctrl-group { display: flex; flex-direction: column; gap: 4px; }
   .ctrl-group + .ctrl-group {
-    padding-top: 7px; border-top: 1px dashed rgba(118, 84, 52, 0.20);
+    padding-top: 6px; border-top: 1px dashed rgba(118, 84, 52, 0.20);
   }
   .ctrl-label {
-    font: 600 10px/1.2 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    font: 600 9.5px/1.2 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
     letter-spacing: .06em; color: var(--ink-soft); padding: 0 2px;
-    display: flex; align-items: center; justify-content: space-between;
   }
-  .ctrl-seg {
-    display: grid; gap: 5px;
-  }
+  .ctrl-seg { display: grid; gap: 4px; }
   .ctrl-seg.cols-2 { grid-template-columns: repeat(2, 1fr); }
   .ctrl-seg.cols-3 { grid-template-columns: repeat(3, 1fr); }
   .btn {
-    appearance: none; border: 1px solid rgba(118, 84, 52, 0.24); border-radius: 8px;
-    background: rgba(255, 252, 245, 0.78); color: var(--ink); padding: 6px 6px;
-    font: 600 11.5px/1.2 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    appearance: none; border: 1px solid rgba(118, 84, 52, 0.24); border-radius: 7px;
+    background: rgba(255, 252, 245, 0.78); color: var(--ink); padding: 5px 4px;
+    font: 600 11px/1.2 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
     cursor: pointer; text-align: center; white-space: nowrap;
     transition: background .15s, border-color .15s, transform .1s, box-shadow .15s;
   }
@@ -99,40 +194,36 @@
   .btn:active { transform: scale(0.96); }
   .btn.active {
     background: var(--accent); color: #fff8ea; border-color: var(--accent-dark);
-    box-shadow: 0 2px 6px rgba(156, 71, 48, 0.24);
+    box-shadow: 0 2px 5px rgba(156, 71, 48, 0.22);
   }
-  .ctrl-dock.collapsed { width: 44px; padding: 7px 6px; }
-  .ctrl-dock.collapsed .ctrl-dock-title,
-  .ctrl-dock.collapsed .ctrl-body { display: none; }
-  .ctrl-dock.collapsed .ctrl-dock-head { justify-content: center; border-bottom: none; padding-bottom: 0; }
 
-  /* Left-side Character Picker Dock */
+  /* Slimmer Left-side Character Picker Dock */
   .char-dock {
-    pointer-events: auto; display: flex; flex-direction: column; gap: 6px;
-    background: var(--paper); border: 1px solid var(--border);
-    border-radius: 12px; padding: 9px 9px 10px; width: 164px;
-    box-shadow: 0 4px 16px rgba(52, 33, 19, 0.14);
+    pointer-events: auto; display: flex; flex-direction: column; gap: 4px;
+    background: rgba(250, 245, 234, 0.84); border: 1px solid var(--border);
+    border-radius: 11px; padding: 7px 7px 8px; width: 136px;
+    box-shadow: 0 3px 12px rgba(52, 33, 19, 0.13);
     backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
     transition: width .2s ease, padding .2s ease;
   }
   .char-dock-head {
-    display: flex; align-items: center; justify-content: space-between; gap: 6px;
-    padding: 0 3px 3px; border-bottom: 1px dashed rgba(118, 84, 52, 0.24);
+    display: flex; align-items: center; justify-content: space-between; gap: 4px;
+    padding: 0 2px 3px; border-bottom: 1px dashed rgba(118, 84, 52, 0.22);
   }
   .char-dock-title {
-    font: 700 11px/1.2 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    font: 700 10px/1.2 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
     letter-spacing: .06em; color: var(--ink-soft);
   }
   .char-toggle {
     appearance: none; border: none; background: transparent; color: var(--ink-soft);
-    font-size: 13px; line-height: 1; padding: 2px 4px; cursor: pointer; border-radius: 4px;
+    font-size: 12px; line-height: 1; padding: 2px 3px; cursor: pointer; border-radius: 4px;
   }
   .char-toggle:hover { background: rgba(118, 84, 52, 0.12); }
-  .char-list { display: flex; flex-direction: column; gap: 5px; }
+  .char-list { display: flex; flex-direction: column; gap: 4px; }
   .char-item {
-    appearance: none; border: 1px solid rgba(118, 84, 52, 0.22); border-radius: 9px;
+    appearance: none; border: 1px solid rgba(118, 84, 52, 0.2); border-radius: 8px;
     background: rgba(255, 252, 245, 0.72); color: var(--ink);
-    padding: 6px 7px; display: flex; align-items: center; gap: 8px;
+    padding: 4px 6px; display: flex; align-items: center; gap: 7px;
     cursor: pointer; text-align: left; width: 100%;
     transition: background .15s, border-color .15s, transform .1s, box-shadow .15s;
   }
@@ -140,27 +231,170 @@
   .char-item:active { transform: scale(0.97); }
   .char-item.active {
     background: #fff9ee; border-color: var(--accent);
-    box-shadow: 0 0 0 1.5px var(--accent), 0 2px 8px rgba(156, 71, 48, 0.18);
+    box-shadow: 0 0 0 1.5px var(--accent), 0 2px 6px rgba(156, 71, 48, 0.18);
   }
   .char-avatar {
-    width: 30px; height: 30px; border-radius: 7px; flex-shrink: 0;
+    width: 24px; height: 24px; border-radius: 6px; flex-shrink: 0;
     display: flex; align-items: center; justify-content: center;
-    background: rgba(226, 214, 190, 0.55); border: 1px solid rgba(118, 84, 52, 0.2);
+    background: rgba(226, 214, 190, 0.55); border: 1px solid rgba(118, 84, 52, 0.18);
   }
+  .char-avatar svg { width: 19px; height: 19px; }
   .char-meta { min-width: 0; flex: 1; }
   .char-name {
-    font: 700 12px/1.2 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    font: 700 11px/1.2 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
     color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .char-sub {
-    font: 500 10px/1.2 Georgia, serif; font-style: italic;
+    font: 500 9px/1.15 Georgia, serif; font-style: italic;
     color: var(--ink-soft); margin-top: 1px;
   }
-  .char-dock.collapsed { width: 52px; padding: 7px 6px; }
+  .char-dock.collapsed { width: 46px; padding: 6px 5px; }
   .char-dock.collapsed .char-dock-title,
   .char-dock.collapsed .char-meta { display: none; }
-  .char-dock.collapsed .char-dock-head { justify-content: center; padding-bottom: 4px; }
+  .char-dock.collapsed .char-dock-head { justify-content: center; padding-bottom: 3px; }
   .char-dock.collapsed .char-item { padding: 4px; justify-content: center; }
+
+  /* Animated Opening How-To-Play Walkthrough Overlay */
+  .intro-overlay {
+    position: fixed; inset: 0; z-index: 15;
+    background: rgba(26, 20, 15, 0.42);
+    backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+    opacity: 1; transition: opacity .35s ease;
+  }
+  .intro-overlay.hidden { opacity: 0; pointer-events: none; }
+  .intro-card {
+    position: relative; width: min(380px, calc(100vw - 32px));
+    background: rgba(252, 247, 237, 0.96); color: var(--ink);
+    border: 1.5px solid rgba(118, 84, 52, 0.42); border-radius: 16px;
+    padding: 18px 18px 16px;
+    box-shadow: 0 18px 46px rgba(28, 18, 10, 0.34);
+    transform: translateY(0) scale(1); transition: transform .35s ease;
+  }
+  .intro-overlay.hidden .intro-card { transform: translateY(10px) scale(0.97); }
+  .intro-card::before {
+    content: ""; position: absolute; inset: 7px; border-radius: 11px;
+    border: 1px dashed rgba(118, 84, 52, 0.24); pointer-events: none;
+  }
+  .intro-close {
+    position: absolute; right: 12px; top: 12px; z-index: 2;
+    appearance: none; border: 1px solid rgba(118, 84, 52, 0.24);
+    background: rgba(255, 252, 245, 0.88); color: var(--ink-soft);
+    width: 26px; height: 26px; border-radius: 50%; cursor: pointer;
+    font: 600 13px/1 sans-serif; display: flex; align-items: center; justify-content: center;
+  }
+  .intro-close:hover { background: var(--paper-hover); color: var(--ink); }
+  .intro-head { text-align: center; padding: 2px 24px 10px; }
+  .intro-head h2 { margin: 0 0 3px; font: 700 18px/1.2 Georgia, "Songti SC", serif; color: var(--ink); }
+  .intro-head p { margin: 0; font-size: 11.5px; color: var(--ink-soft); }
+
+  .intro-stage {
+    position: relative; height: 158px; overflow: hidden;
+    border-radius: 11px; background: linear-gradient(180deg, #e7eef7 0%, #f5efe2 100%);
+    border: 1px solid rgba(118, 84, 52, 0.18);
+  }
+  .intro-slide {
+    position: absolute; inset: 0; padding: 12px 14px 10px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    opacity: 0; transform: translateX(18px); pointer-events: none;
+    transition: opacity .35s ease, transform .35s ease;
+  }
+  .intro-slide.active { opacity: 1; transform: translateX(0); pointer-events: auto; }
+  .intro-anim { width: 100%; height: 92px; display: flex; align-items: center; justify-content: center; }
+  .intro-slide-title { font: 700 13px/1.2 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; color: var(--ink); }
+  .intro-slide-desc {
+    margin: 0; font-size: 11.5px; line-height: 1.38; color: var(--ink-soft);
+    text-align: center; max-width: 290px;
+  }
+
+  /* Pure-CSS walkthrough animations */
+  .anim-walker { animation: walkLane 2.4s ease-in-out infinite alternate; }
+  @keyframes walkLane {
+    0% { transform: translateX(-28px); }
+    100% { transform: translateX(28px); }
+  }
+  .anim-pulse-pad { animation: pulsePad 1.6s ease-in-out infinite; transform-origin: 42px 52px; }
+  @keyframes pulsePad {
+    0%, 100% { transform: translate(0, 0); }
+    25% { transform: translate(5px, 0); }
+    50% { transform: translate(0, -4px); }
+    75% { transform: translate(-5px, 0); }
+  }
+  .anim-orbit-dot { animation: orbitCam 2.8s ease-in-out infinite; transform-origin: 120px 54px; }
+  @keyframes orbitCam {
+    0%, 100% { transform: rotate(-28deg); }
+    50% { transform: rotate(28deg); }
+  }
+  .anim-zoom-ring { animation: zoomRing 2.8s ease-in-out infinite; transform-origin: 120px 54px; }
+  @keyframes zoomRing {
+    0%, 100% { transform: scale(0.92); opacity: 0.7; }
+    50% { transform: scale(1.08); opacity: 1; }
+  }
+  .popup-demo {
+    position: relative; width: 108px; height: 74px; perspective: 260px;
+    display: flex; align-items: flex-end; justify-content: center;
+  }
+  .popup-demo-ground {
+    position: absolute; bottom: 8px; width: 96px; height: 22px; border-radius: 6px;
+    background: #e6eef7; border: 1.5px solid #9db0c4; transform: rotateX(62deg);
+  }
+  .popup-demo-card {
+    position: relative; bottom: 16px; width: 52px; height: 42px;
+    transform-origin: bottom center;
+    background: linear-gradient(180deg, #f7fbff 0 34%, #c45b3e 34% 40%, #eddcb8 40% 100%);
+    border: 2px solid #593b26; border-radius: 3px 3px 0 0;
+    box-shadow: 0 4px 10px rgba(42, 30, 20, 0.22);
+    animation: cardFoldDemo 2.6s ease-in-out infinite;
+  }
+  .popup-demo-card::after {
+    content: ""; position: absolute; left: 10px; right: 10px; bottom: 0; height: 15px;
+    background: #5c3c24; border-radius: 7px 7px 0 0;
+  }
+  @keyframes cardFoldDemo {
+    0%, 18% { transform: rotateX(-82deg); }
+    45%, 78% { transform: rotateX(0deg); }
+    100% { transform: rotateX(-82deg); }
+  }
+  .demo-flake {
+    position: absolute; top: 8px; width: 7px; height: 7px; border-radius: 50%;
+    background: #ffffff; box-shadow: 0 0 4px rgba(120, 160, 210, 0.65);
+    animation: flakeFall 2.2s linear infinite;
+  }
+  .demo-flake.f1 { left: 18px; animation-delay: 0s; }
+  .demo-flake.f2 { left: 82px; animation-delay: -0.9s; }
+  .demo-flake.f3 { left: 50px; animation-delay: -1.5s; }
+  @keyframes flakeFall {
+    0% { transform: translateY(-4px); opacity: 0; }
+    20% { opacity: 1; }
+    100% { transform: translateY(58px); opacity: 0.1; }
+  }
+
+  .intro-dots {
+    display: flex; align-items: center; justify-content: center; gap: 7px; margin: 11px 0 12px;
+  }
+  .intro-dot {
+    appearance: none; border: none; padding: 0; width: 7px; height: 7px;
+    border-radius: 999px; background: rgba(118, 84, 52, 0.28); cursor: pointer;
+    transition: width .2s ease, background .2s ease;
+  }
+  .intro-dot.active { width: 20px; background: var(--accent); }
+  .intro-actions { display: flex; gap: 8px; }
+  .intro-btn-primary {
+    flex: 1; appearance: none; border: 1px solid var(--accent-dark); border-radius: 10px;
+    background: var(--accent); color: #fff8ea; padding: 9px 14px;
+    font: 700 13px/1.2 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    cursor: pointer; box-shadow: 0 3px 10px rgba(156, 71, 48, 0.28);
+    transition: transform .1s, background .15s;
+  }
+  .intro-btn-primary:hover { background: var(--accent-dark); }
+  .intro-btn-primary:active { transform: scale(0.97); }
+  .intro-btn-ghost {
+    appearance: none; border: 1px solid var(--border); border-radius: 10px;
+    background: rgba(255, 252, 245, 0.85); color: var(--ink-soft); padding: 9px 12px;
+    font: 600 12px/1.2 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    cursor: pointer; white-space: nowrap;
+  }
+  .intro-btn-ghost:hover { background: var(--paper-hover); color: var(--ink); }
 
   /* Bottom-left Virtual Joystick for Touch (Phone & iPad) */
   .joy-wrap {
@@ -224,48 +458,44 @@
   }
   .hint.fade { opacity: 0.38; }
   body.shot-mode .left-stack,
-  body.shot-mode .ctrl-dock,
+  body.shot-mode .right-stack,
+  body.shot-mode .audio-dock,
+  body.shot-mode .intro-overlay,
   body.shot-mode .joy-wrap,
   body.shot-mode .hint { display: none !important; }
 
   /* iPad / Tablet layout */
   @media (max-width: 1024px) {
     .joy-wrap { display: flex; }
-    .badge { max-width: 264px; padding: 9px 12px; }
-    .char-dock { width: 152px; }
+    .badge { max-width: 204px; padding: 7px 10px; }
+    .char-dock { width: 132px; }
   }
 
   /* Mobile phone layout */
   @media (max-width: 680px) {
     .left-stack {
       left: calc(10px + var(--safe-left)); top: calc(10px + var(--safe-top));
-      gap: 8px;
+      gap: 7px;
     }
-    .badge {
-      max-width: calc(46vw - 10px); padding: 7px 9px; border-radius: 8px;
-    }
-    .badge .sub { font-size: 8.5px; letter-spacing: .06em; }
-    .badge h1 { font-size: 13.5px; margin: 2px 0; }
-    .badge p { font-size: 10.5px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .badge { max-width: calc(46vw - 10px); padding: 6px 9px; border-radius: 9px; }
+    .badge h1 { font-size: 13px; margin-bottom: 1px; }
+    .badge p { font-size: 10px; max-width: calc(46vw - 28px); }
 
-    .ctrl-dock {
-      right: calc(10px + var(--safe-right)); top: calc(72px + var(--safe-top));
-      width: 42px; padding: 7px 6px;
+    .right-stack {
+      right: calc(10px + var(--safe-right)); top: calc(70px + var(--safe-top));
+      gap: 6px;
     }
-    .ctrl-dock:not(.expanded) .ctrl-dock-title,
-    .ctrl-dock:not(.expanded) .ctrl-body { display: none; }
-    .ctrl-dock:not(.expanded) .ctrl-dock-head { justify-content: center; border-bottom: none; padding-bottom: 0; }
-    .ctrl-dock.expanded { width: 176px; padding: 8px 8px 9px; }
+    .ctrl-dock { width: 164px; padding: 7px 7px 8px; }
+    .ctrl-dock:not(.expanded) { display: none; }
+    .audio-dock { width: 196px; padding: 8px 9px; }
     .btn { padding: 5px 4px; font-size: 10.5px; border-radius: 7px; }
 
-    .char-dock {
-      width: 52px; padding: 7px 6px;
-    }
+    .char-dock { width: 46px; padding: 6px 5px; }
     .char-dock:not(.expanded) .char-dock-title,
     .char-dock:not(.expanded) .char-meta { display: none; }
-    .char-dock:not(.expanded) .char-dock-head { justify-content: center; padding-bottom: 4px; }
+    .char-dock:not(.expanded) .char-dock-head { justify-content: center; padding-bottom: 3px; }
     .char-dock:not(.expanded) .char-item { padding: 4px; justify-content: center; }
-    .char-dock.expanded { width: 156px; padding: 9px 9px 10px; }
+    .char-dock.expanded { width: 138px; padding: 7px 7px 8px; }
 
     .joy-wrap {
       left: calc(14px + var(--safe-left)); bottom: calc(44px + var(--safe-bottom));
@@ -294,52 +524,152 @@
 <div class="snow-frost" id="snowFrost" aria-hidden="true"></div>
 <div class="left-stack">
   <div class="badge" id="badge">
-    <div class="sub">Firenze · OpenStreetMap × Papercraft</div>
-    <h1>佛罗伦萨 · 老桥与领主广场</h1>
-    <p id="spotLabel">奥尔特拉诺南岸 · 按方向键或摇杆行走，前方建筑将从纸面翻起</p>
+    <h1>佛罗伦萨 · 折纸漫游</h1>
+    <p id="spotLabel">领主广场 · 旧宫、佣兵凉廊与海神喷泉</p>
   </div>
 
   <aside class="char-dock" id="charPicker" aria-label="选择人物形象">
     <div class="char-dock-head">
-      <span class="char-dock-title">人物形象</span>
+      <span class="char-dock-title">人物</span>
       <button class="char-toggle" id="charToggle" title="展开/收起角色栏" aria-label="展开或收起角色栏">⇄</button>
     </div>
     <div class="char-list" id="charList"></div>
   </aside>
 </div>
 
-<aside class="ctrl-dock" id="controls" aria-label="场景控制面板">
-  <div class="ctrl-dock-head">
-    <span class="ctrl-dock-title">场景控制台</span>
-    <button class="ctrl-toggle" id="ctrlToggle" title="展开/收起控制栏" aria-label="展开或收起控制栏">⇄</button>
+<div class="right-stack">
+  <div class="top-pills">
+    <button class="pill-btn" id="btnAudio" aria-pressed="false" aria-expanded="false" aria-controls="audioPanel" title="调节《卡农》背景音乐与折纸/环境音效音量">
+      <span class="eq-bars" aria-hidden="true"><span></span><span></span><span></span></span>
+      <span id="audioLabel">声音</span>
+    </button>
+    <button class="pill-btn icon-only" id="btnHelp" title="玩法说明" aria-label="玩法说明">?</button>
+    <button class="pill-btn icon-only" id="ctrlToggle" title="展开/收起控制台" aria-label="展开或收起控制台">⚙</button>
   </div>
-  <div class="ctrl-body">
-    <div class="ctrl-group">
-      <div class="ctrl-label">位置传送</div>
-      <div class="ctrl-seg cols-3">
-        <button class="btn" id="goBridge" title="传送至老桥南端起点">老桥</button>
-        <button class="btn" id="goCafe" title="传送至阿诺河畔露天咖啡厅（阿奇亚奥里滨河路22号）">河畔咖啡</button>
-        <button class="btn" id="goSignoria" title="传送至领主广场（旧宫、佣兵凉廊、海神喷泉）">领主广场</button>
+  <aside class="audio-dock" id="audioPanel" aria-label="声音与音量调节">
+    <div class="audio-head">
+      <span class="audio-title">声音调节</span>
+      <button class="audio-all-btn" id="audioAllToggle" type="button">全部静音</button>
+    </div>
+    <div class="audio-row">
+      <div class="audio-row-top">
+        <button class="audio-mute-btn" id="bgmMuteBtn" type="button" title="开关小提琴吉他《卡农》音乐" aria-label="开关小提琴吉他《卡农》音乐">🎻</button>
+        <span class="audio-name">卡农 · 提琴吉他</span>
+        <span class="audio-pct" id="bgmPct">32%</span>
+      </div>
+      <input class="audio-slider" id="bgmVol" type="range" min="0" max="100" value="32" aria-label="背景音乐音量">
+    </div>
+    <div class="audio-row">
+      <div class="audio-row-top">
+        <button class="audio-mute-btn" id="sfxMuteBtn" type="button" title="开关折纸、脚步与环境音效" aria-label="开关互动与环境音效">🔊</button>
+        <span class="audio-name">折纸与环境声</span>
+        <span class="audio-pct" id="sfxPct">85%</span>
+      </div>
+      <input class="audio-slider" id="sfxVol" type="range" min="0" max="100" value="85" aria-label="音效与环境音量">
+    </div>
+    <div class="audio-note">雪地/石板脚步 · 折纸 · 飞鸟 · 河水游船</div>
+  </aside>
+  <aside class="ctrl-dock" id="controls" aria-label="场景控制面板">
+    <div class="ctrl-body">
+      <div class="ctrl-group">
+        <div class="ctrl-label">地点</div>
+        <div class="ctrl-seg cols-3">
+          <button class="btn" id="goSignoria" title="传送至领主广场（旧宫、佣兵凉廊、海神喷泉）">广场</button>
+          <button class="btn" id="goBridge" title="传送至老桥南端">老桥</button>
+          <button class="btn" id="goCafe" title="传送至阿诺河畔露天咖啡厅">咖啡</button>
+        </div>
+      </div>
+      <div class="ctrl-group">
+        <div class="ctrl-label">展开</div>
+        <div class="ctrl-seg cols-2">
+          <button class="btn active" id="modeFull" title="展开全部建筑">全展开</button>
+          <button class="btn" id="modeFold" title="前方水波自然展开，身后折回纸面">折纸</button>
+        </div>
+      </div>
+      <div class="ctrl-group">
+        <div class="ctrl-label">光影</div>
+        <div class="ctrl-seg cols-2">
+          <button class="btn" data-mood="day" title="托斯卡纳明亮日光">日光</button>
+          <button class="btn" data-mood="sunset" title="佛罗伦萨黄金夕阳">夕阳</button>
+          <button class="btn" data-mood="night" title="阿诺河暮夜华灯">暮夜</button>
+          <button class="btn active" data-mood="snow" title="佛罗伦萨冬日大雪">雪景</button>
+        </div>
       </div>
     </div>
-    <div class="ctrl-group">
-      <div class="ctrl-label">地图展开样式</div>
-      <div class="ctrl-seg cols-2">
-        <button class="btn active" id="modeFold" title="前方水波自然展开，身后折回建筑蓝图">折纸效果</button>
-        <button class="btn" id="modeFull" title="展开当前区域全部建筑">全展开</button>
+  </aside>
+</div>
+
+<div class="intro-overlay" id="introOverlay" role="dialog" aria-modal="true" aria-labelledby="introTitle">
+  <div class="intro-card">
+    <button class="intro-close" id="introCloseBtn" aria-label="关闭说明">✕</button>
+    <div class="intro-head">
+      <h2 id="introTitle">佛罗伦萨 · 立体折纸漫游</h2>
+      <p>雪落领主广场 · 漫步老桥与阿诺河</p>
+    </div>
+    <div class="intro-stage">
+      <div class="intro-slide active" data-slide="0">
+        <div class="intro-anim">
+          <svg viewBox="0 0 240 92" width="220" height="84" aria-hidden="true">
+            <rect x="88" y="64" width="128" height="10" rx="5" fill="#e5d7bd" stroke="#a68a65" stroke-width="1.2"/>
+            <line x1="96" y1="69" x2="208" y2="69" stroke="#9c4730" stroke-width="1.6" stroke-dasharray="6 5"/>
+            <g class="anim-walker">
+              <circle cx="152" cy="28" r="9" fill="#f2caa8" stroke="#4a3121" stroke-width="1.8"/>
+              <ellipse cx="152" cy="20" rx="11" ry="4" fill="#8d3b2b"/>
+              <rect x="142" y="38" width="20" height="22" rx="4" fill="#b44834" stroke="#4a3121" stroke-width="1.6"/>
+              <rect x="145" y="60" width="5" height="9" rx="2" fill="#3d454c"/>
+              <rect x="154" y="60" width="5" height="9" rx="2" fill="#3d454c"/>
+            </g>
+            <circle cx="42" cy="52" r="24" fill="#f5eddc" stroke="#8a6c4e" stroke-width="1.6"/>
+            <circle cx="42" cy="52" r="10" fill="#9c4730" stroke="#fff8ea" stroke-width="2" class="anim-pulse-pad"/>
+            <circle cx="42" cy="34" r="2" fill="#8a6c4e"/><circle cx="42" cy="70" r="2" fill="#8a6c4e"/>
+            <circle cx="24" cy="52" r="2" fill="#8a6c4e"/><circle cx="60" cy="52" r="2" fill="#8a6c4e"/>
+          </svg>
+        </div>
+        <div class="intro-slide-title">街道自由漫步</div>
+        <p class="intro-slide-desc" id="introWalkText">按方向键（↑↓←→）沿街道行走，自动避开建筑与河道，遇见咖啡店、餐厅与导游。</p>
+      </div>
+      <div class="intro-slide" data-slide="1">
+        <div class="intro-anim">
+          <svg viewBox="0 0 240 92" width="220" height="84" aria-hidden="true">
+            <g class="anim-zoom-ring">
+              <ellipse cx="120" cy="54" rx="58" ry="22" fill="none" stroke="#9c4730" stroke-width="1.6" stroke-dasharray="5 4"/>
+            </g>
+            <rect x="104" y="34" width="32" height="30" rx="3" fill="#e8d6b4" stroke="#593b26" stroke-width="1.8"/>
+            <polygon points="100,36 120,18 140,36" fill="#c45b3e" stroke="#593b26" stroke-width="1.8"/>
+            <rect x="115" y="48" width="10" height="16" rx="5" fill="#593b26"/>
+            <g class="anim-orbit-dot">
+              <circle cx="120" cy="76" r="6" fill="#9c4730" stroke="#fff8ea" stroke-width="2"/>
+            </g>
+          </svg>
+        </div>
+        <div class="intro-slide-title">360° 旋转与缩放</div>
+        <p class="intro-slide-desc" id="introCamText">拖拽画面或按 WASD 自由 360° 旋转俯仰，滚轮缩放远近，尽览老桥与领主广场。</p>
+      </div>
+      <div class="intro-slide" data-slide="2">
+        <div class="intro-anim">
+          <div class="popup-demo">
+            <span class="demo-flake f1"></span>
+            <span class="demo-flake f2"></span>
+            <span class="demo-flake f3"></span>
+            <div class="popup-demo-ground"></div>
+            <div class="popup-demo-card"></div>
+          </div>
+        </div>
+        <div class="intro-slide-title">立体折纸与四时光影</div>
+        <p class="intro-slide-desc">随时切换「全展开 / 折纸」、雪景 / 夕阳 / 暮夜 / 日光，以及 4 位佛罗伦萨角色。</p>
       </div>
     </div>
-    <div class="ctrl-group">
-      <div class="ctrl-label">光影效果</div>
-      <div class="ctrl-seg cols-2">
-        <button class="btn" data-mood="day" title="托斯卡纳明亮日光">日光</button>
-        <button class="btn active" data-mood="sunset" title="佛罗伦萨阿诺河黄金夕阳">夕阳</button>
-        <button class="btn" data-mood="night" title="阿诺河暮夜华灯">暮夜</button>
-        <button class="btn" data-mood="snow" title="佛罗伦萨冬日大雪纷飞">雪景</button>
-      </div>
+    <div class="intro-dots" role="tablist" aria-label="玩法步骤">
+      <button class="intro-dot active" data-dot="0" aria-label="第 1 步"></button>
+      <button class="intro-dot" data-dot="1" aria-label="第 2 步"></button>
+      <button class="intro-dot" data-dot="2" aria-label="第 3 步"></button>
+    </div>
+    <div class="intro-actions">
+      <button class="intro-btn-primary" id="introStartBtn">开始漫游 ♫</button>
+      <button class="intro-btn-ghost" id="introMuteBtn">静音进入</button>
     </div>
   </div>
-</aside>
+</div>
 
 <div class="joy-wrap" id="joyPad" aria-label="虚拟方向摇杆">
   <div class="joy-base" id="joyBase">
@@ -350,6 +680,6 @@
 </div>
 
 <div class="hint" id="hint">方向键 (↑↓←→) 沿街道行走（转身转向，不穿建筑）· WASD 360°旋转视角与俯仰 · 滚轮缩放</div>
-<script type="module" src="./scene.js?v=50"></script>
+<script type="module" src="./scene.js?v=53"></script>
 </body>
 </html>

@@ -15,7 +15,7 @@
 import * as THREE from 'three';
 import * as P2 from 'papercraft/lib/paperkit-2d.js';
 import { paperTextures, paperMaterial, makeCard, crossCard, WalkField, fitShadow, hinge, paperLights, enableSoftShadows, PaperPost, PAPER_LIGHT, setPrintScale, cardClips } from 'papercraft/lib/paperkit-3d.js';
-import { PaperSound, FLAP, hashSeed, renderOffline, encodeWav16 } from 'papercraft/lib/paper-sound.js';
+import { PaperSound, FLAP, hashSeed, renderOffline, encodeWav16 } from 'papercraft/lib/paper-sound.js?v=2';
 import { windSway } from 'papercraft/lib/paper-motion.js';
 
 /** Measured light sets of the example world. The prints never change: only light, shadow tint, haze and grade. Night
@@ -434,9 +434,16 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
     const card = node || (kind ? crossCard(pts, { ...opts, ...CROSS[kind], angle, second: { ...(CROSS[kind].second || {}), ...(second || {}) } }) : makeCard(pts, { ...opts, holes }));
     card.scale.setScalar(scale);
     const size = Math.min(1, (box.h * scale) / 12); // 0 = a tab, 1 = a page-sized flap: bigger cards rise slower
-    // cards fold back (away from the camera), so a nearer card lies ON TOP of the flat stack: its fold line sits a hair
-    // higher, it rises first and folds down last. rest: nothing stands plumb.
-    const h = hinge(card, { at: new THREE.Vector3(x, parent ? 0.01 : 0.02 + (z - bounds.z0) * 0.0006, z), yaw, open: 0, size,
+    // cards fold back (away from the camera), so a nearer card lies ON TOP of the flat stack: stagger Y heights
+    // cleanly above ground/snow sheets and separate neighboring folded houses so ZERO coplanar Z-fighting occurs!
+    const foldedY = parent
+      ? 0.01
+      : (self
+        ? 0.02 + (z - bounds.z0) * 0.0002
+        : (node
+          ? 0.085 + (z - bounds.z0) * 0.0012 + (hinges.length % 19) * 0.0045
+          : 0.06 + (hinges.length % 11) * 0.003));
+    const h = hinge(card, { at: new THREE.Vector3(x, foldedY, z), yaw, open: 0, size,
       ...(self ? { flat: 0, rest: 0 } : { rest: level ? 0 : (lean() - 0.5) * 0.07 }) });
     h.order = order ?? (Z_NEAR - z) / 5 + lean() * 0.4; h.swayAmp = sway; h.size = size; h.x = x; h.z = z; h.jit = lean() * 0.035; h.id = hinges.length;
     h.sight = sight ?? !!node;   // constructions the lens looks past (not cards and crosses: trees, bushes, props)
@@ -665,6 +672,9 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
     H.setJoyInput = (x, z) => { joyInput.x = x || 0; joyInput.z = z || 0; };
     H.setHeroStride = (fn) => { H.heroStride = fn; };
     H.unlockSound = () => sound.unlock();
+    H.setSoundMuted = (m) => sound.setMuted(!!m);
+    H.setSfxVolume = (v) => sound.setVolume(v);
+    H.getSoundCtx = () => sound.unlock();
     const DIST0 = view.dist;
     if (flags.WALK && hero) {
       // physical keys (e.code: any layout, caps lock or shift), no modifier chords, all released when the page loses

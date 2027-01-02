@@ -8,14 +8,15 @@
 // - WASD 360° camera rotation & pitch tilt + Arrow-key strict street-only walking (never enters buildings)
 import * as P2 from 'papercraft/lib/paperkit-2d.js';
 import { createLife } from 'papercraft/lib/paper-life.js';
-import { createHarness, MOODS } from './harness.js?v=15';
+import { CanonViolinGuitarPlayer, FlorenceAmbience } from './florence-audio.js?v=53';
+import { createHarness, MOODS } from './harness.js?v=17';
 import {
   PAL, CHARACTER_ROSTER, createMaterialPool, buildOrigamiHouse, createTreeLibrary, createStreetLampLibrary,
   buildCharacterDoll, buildPonteVecchio, buildPalazzoVecchio,
   buildLoggiaDeiLanzi, buildNeptuneFountain, buildCosimoStatue, buildStreetSign,
   buildRiversideCafe, buildRiversideParapet, buildArnoBoat, buildTrattoriaStorefront, buildNpcDoll,
   addSnowCap,
-} from './florence-kit.js?v=48';
+} from './florence-kit.js?v=51';
 
 if (new URLSearchParams(location.search).has('shot')) document.body.classList.add('shot-mode');
 const DATA = await fetch('./data/florence-scene.json?v=10').then((r) => r.json());
@@ -99,10 +100,10 @@ const H = createHarness({
   stock: PAL.page,
   heroHeight: 2.35,
   walk: { step: 0.75, radius: 0.25 },
-  view: { pitch: 46, dist: 48, fov: 27, target: [HERO_START[0], 1.5, HERO_START[1]], follow: [0, 0] },
+  view: { yaw: -32, pitch: 40, dist: 48, fov: 27, target: [SIGNORIA_SPOT[0], 1.5, SIGNORIA_SPOT[1]], follow: [0, 0] },
   walkArea: { x0: -102, x1: 102, z0: -102, z1: 102 },
-  subject: HERO_START,
-  focus: [HERO_START[0], 1.8, HERO_START[1]],
+  subject: SIGNORIA_SPOT,
+  focus: [SIGNORIA_SPOT[0], 1.8, SIGNORIA_SPOT[1]],
   light: {
     key: '#ffe2be', keyIntensity: 3.1, keyDir: [-0.76, 0.96, 0.54],
     fill: '#efe0ca', fillIntensity: 0.95,
@@ -114,7 +115,7 @@ const H = createHarness({
     focusBand: 0.44, ramp: 0.34, maxBlur: 10, greenDesat: 0.2,
   },
   moods: FLORENCE_MOODS,
-  mood: 'sunset',
+  mood: 'snow',
   play: true,
   roam: true,
   autoOpen: false,
@@ -125,7 +126,15 @@ const { walk, flags } = H;
 const rnd = P2.rng(404);
 const revealItems = [];
 let bridgeHandle = null;
-let foldBackEnabled = true;
+let foldBackEnabled = false;
+let currentMood = 'snow', targetMood = 'snow', moodBlend = 1;
+const arnoBoats = [];
+const arnoPts = (DATA.water && DATA.water[0] && DATA.water[0][0]) ? DATA.water[0][0].map(toXZ) : [];
+const distToArno = (x, z) => {
+  if (!arnoPts.length) return 999;
+  if (pointInPoly(x, z, arnoPts)) return 0;
+  return distToPolyEdges(x, z, arnoPts);
+};
 
 // Skip raw OSM sub-parts of hand-built landmarks (Ponte Vecchio, Corridoio Vasariano, Palazzo Vecchio, Torre di Arnolfo, Loggia dei Lanzi, Uffizi)
 function isHandBuiltOverride(b) {
@@ -461,7 +470,7 @@ let snowVel = null;
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   });
   const snowGroundMesh = new H.THREE.Mesh(sGeo, snowGroundMat);
-  snowGroundMesh.position.y = 0.042;
+  snowGroundMesh.position.y = 0.015;
   snowGroundMesh.receiveShadow = true;
   snowGroundMesh.visible = false;
   snowGroundMesh.renderOrder = 2;
@@ -781,6 +790,11 @@ if (!flags.TEST) {
         const tratNode = buildTrattoriaStorefront({ paper: H.paper, seed: 1520 });
         tratNode.userData.follow(1);
         node.add(tratNode);
+        const origFollow = node.userData.follow;
+        node.userData.follow = (p) => {
+          origFollow(p);
+          tratNode.visible = p > 0.12;
+        };
         const tCos = Math.cos(yaw), tSin = Math.sin(yaw);
         const tratWorld = (lx, lz) => [fx + lx * tCos + lz * tSin, fz - lx * tSin + lz * tCos];
         window.__tratWorld = tratWorld;
@@ -887,7 +901,7 @@ if (!flags.TEST) {
 
   // ---- 7b. Animated Traditional Florentine Renaioli Wooden Boats gliding on the Arno River! -----------
   // (Replaces the old flat empty cutout boats with living boats carrying a punting boatman + 1–2 passengers!)
-  const arnoBoats = [];
+  arnoBoats.length = 0;
   const riverUx = 0.8868, riverUz = 0.4622; // exact Arno channel axis
   const boatConfigs = [
     // Boat 1: Gliding gracefully right past the Lungarno café & toward Ponte Vecchio's central arch!
@@ -948,10 +962,19 @@ const savedChar = (() => { try { return localStorage.getItem('florence_char'); }
 selectCharacter(savedChar || 'traveler', { bounce: false });
 
 const hero = H.popup(null, null, {
-  node: heroContainer, height: 2.35, x: HERO_START[0], z: HERO_START[1],
-  yaw: Math.atan2(pvDir[0], pvDir[1]), sway: 0.14, scale: 0.82,
+  node: heroContainer, height: 2.35, x: SIGNORIA_SPOT[0], z: SIGNORIA_SPOT[1],
+  yaw: 0.72, sway: 0.14, scale: 0.82,
 });
-H.setHero(hero, { stride: (w, g) => activeDoll?.userData.stride?.(w, g), turn: 'yaw', step: 0.88 });
+H.setHero(hero, {
+  stride: (w, g) => activeDoll?.userData.stride?.(w, g),
+  turn: 'yaw',
+  step: 0.88,
+  surface: () => {
+    const surf = targetMood === 'snow' ? 'snow' : 'stone';
+    window.__florenceLastSurface = surf;
+    return surf;
+  },
+});
 H.onStep((_, dt) => {
   if (charPopTimer > 0) {
     charPopTimer = Math.max(0, charPopTimer - dt);
@@ -987,10 +1010,10 @@ const REFLIP = 11.0;
 const inSignoriaPlaza = (x, z) => x > 8 && x < 68 && z < -4 && z > -66;
 const isSignoriaRim = (x, z) => x > 2 && x < 86 && z < 6 && z > -72;
 
-const anchor = { x: HERO_START[0], z: HERO_START[1] };
-const head = { x: pvDir[0], z: pvDir[1] };
-let hasMovedOnce = false;
-let firstReveal = true;
+const anchor = { x: SIGNORIA_SPOT[0], z: SIGNORIA_SPOT[1] };
+const head = { x: 0.85, z: 0.5 };
+let hasMovedOnce = true;
+let firstReveal = false;
 
 function updateSpotLabel(hx, hz) {
   const el = document.getElementById('spotLabel');
@@ -1084,11 +1107,11 @@ function stepReveal(time, dt) {
 
 H.onStep((time, dt) => stepReveal(time, dt));
 H.onRestart(() => {
-  anchor.x = HERO_START[0]; anchor.z = HERO_START[1];
-  head.x = pvDir[0]; head.z = pvDir[1];
-  hasMovedOnce = false;
-  firstReveal = true;
-  for (const it of revealItems) { it.target = 0; it.flipT = -9; }
+  anchor.x = SIGNORIA_SPOT[0]; anchor.z = SIGNORIA_SPOT[1];
+  head.x = 0.85; head.z = 0.5;
+  hasMovedOnce = !foldBackEnabled;
+  firstReveal = foldBackEnabled;
+  for (const it of revealItems) { it.target = foldBackEnabled ? 0 : 1; it.flipT = -9; it.h.reset(foldBackEnabled ? 0 : 1); }
   hero.reset(1);
 });
 
@@ -1147,10 +1170,19 @@ if (charToggleEl && charPickerEl) {
 }
 const ctrlDockEl = document.getElementById('controls');
 const ctrlToggleEl = document.getElementById('ctrlToggle');
+const audioPanelEl = document.getElementById('audioPanel');
 if (ctrlToggleEl && ctrlDockEl) {
   ctrlToggleEl.addEventListener('click', () => {
-    if (window.innerWidth <= 680) ctrlDockEl.classList.toggle('expanded');
-    else ctrlDockEl.classList.toggle('collapsed');
+    if (window.innerWidth <= 680) {
+      const opening = !ctrlDockEl.classList.contains('expanded');
+      ctrlDockEl.classList.toggle('expanded', opening);
+      if (opening) {
+        audioPanelEl?.classList.remove('open');
+        document.getElementById('btnAudio')?.setAttribute('aria-expanded', 'false');
+      }
+    } else {
+      ctrlDockEl.classList.toggle('collapsed');
+    }
   });
 }
 
@@ -1410,17 +1442,300 @@ H.onStep((time, dt) => {
   }
 });
 
-if (btnGoBridge) btnGoBridge.addEventListener('click', () => teleportTo(HERO_START[0], HERO_START[1], pvDir));
+// ---- 12c. Procedural Canon in D (Violin & Guitar), Dry Origami Foley, Footsteps & Spatial Ambience ----------
+const canonPlayer = new CanonViolinGuitarPlayer();
+const ambience = new FlorenceAmbience();
+
+const loadSavedVol = (key, fallback) => {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null) return fallback;
+    const n = Math.round(Number(raw));
+    return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : fallback;
+  } catch {
+    return fallback;
+  }
+};
+const saveVol = (key, val) => {
+  try { localStorage.setItem(key, String(val)); } catch {}
+};
+
+let audioStarted = false;
+let bgmVol = loadSavedVol('florence_bgm_vol', 32);
+let sfxVol = loadSavedVol('florence_sfx_vol', 85);
+let bgmMuted = false;
+let sfxMuted = false;
+
+const btnAudio = document.getElementById('btnAudio');
+const audioLabel = document.getElementById('audioLabel');
+const audioAllToggle = document.getElementById('audioAllToggle');
+const bgmVolEl = document.getElementById('bgmVol');
+const sfxVolEl = document.getElementById('sfxVol');
+const bgmPctEl = document.getElementById('bgmPct');
+const sfxPctEl = document.getElementById('sfxPct');
+const bgmMuteBtn = document.getElementById('bgmMuteBtn');
+const sfxMuteBtn = document.getElementById('sfxMuteBtn');
+
+function ensureAudioStarted() {
+  try {
+    const ctx = H.getSoundCtx?.();
+    canonPlayer.unlock(ctx);
+    ambience.unlock(ctx);
+    if (!canonPlayer.running) canonPlayer.start();
+    ambience.start();
+    audioStarted = true;
+  } catch {}
+}
+
+function applyAudioState() {
+  const effectiveBgmOn = audioStarted && !bgmMuted && bgmVol > 0;
+  const effectiveSfxOn = audioStarted && !sfxMuted && sfxVol > 0;
+  const anyOn = effectiveBgmOn || effectiveSfxOn;
+
+  canonPlayer.setVolume(bgmVol / 100);
+  canonPlayer.setMuted(!effectiveBgmOn);
+
+  H.setSfxVolume?.(sfxVol / 100);
+  H.setSoundMuted?.(!effectiveSfxOn);
+
+  ambience.setVolume(sfxVol / 100);
+  ambience.setMuted(!effectiveSfxOn);
+
+  if (bgmVolEl) bgmVolEl.value = String(bgmVol);
+  if (bgmPctEl) bgmPctEl.textContent = `${bgmVol}%`;
+  if (bgmMuteBtn) bgmMuteBtn.classList.toggle('muted', !effectiveBgmOn);
+
+  if (sfxVolEl) sfxVolEl.value = String(sfxVol);
+  if (sfxPctEl) sfxPctEl.textContent = `${sfxVol}%`;
+  if (sfxMuteBtn) sfxMuteBtn.classList.toggle('muted', !effectiveSfxOn);
+
+  if (btnAudio) {
+    btnAudio.classList.toggle('active', anyOn);
+    btnAudio.setAttribute('aria-pressed', String(anyOn));
+  }
+  if (audioLabel) audioLabel.textContent = anyOn ? '声音' : '静音';
+  if (audioAllToggle) audioAllToggle.textContent = anyOn ? '全部静音' : '全部开启';
+}
+
+const setAudioPanelOpen = (open) => {
+  if (!audioPanelEl) return;
+  audioPanelEl.classList.toggle('open', open);
+  btnAudio?.setAttribute('aria-expanded', String(open));
+  if (open && window.innerWidth <= 680) {
+    ctrlDockEl?.classList.remove('expanded');
+  }
+};
+
+applyAudioState();
+
+if (btnAudio) {
+  btnAudio.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!audioStarted) {
+      ensureAudioStarted();
+      bgmMuted = false;
+      sfxMuted = false;
+      applyAudioState();
+      setAudioPanelOpen(true);
+    } else {
+      const opening = !audioPanelEl?.classList.contains('open');
+      setAudioPanelOpen(opening);
+    }
+  });
+}
+
+document.addEventListener('pointerdown', (e) => {
+  if (!audioPanelEl?.classList.contains('open')) return;
+  if (audioPanelEl.contains(e.target) || btnAudio?.contains(e.target)) return;
+  setAudioPanelOpen(false);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && audioPanelEl?.classList.contains('open')) setAudioPanelOpen(false);
+});
+
+if (bgmVolEl) {
+  bgmVolEl.addEventListener('input', () => {
+    bgmVol = Math.max(0, Math.min(100, Math.round(Number(bgmVolEl.value) || 0)));
+    saveVol('florence_bgm_vol', bgmVol);
+    if (bgmVol > 0) {
+      ensureAudioStarted();
+      bgmMuted = false;
+    }
+    applyAudioState();
+  });
+}
+if (sfxVolEl) {
+  sfxVolEl.addEventListener('input', () => {
+    sfxVol = Math.max(0, Math.min(100, Math.round(Number(sfxVolEl.value) || 0)));
+    saveVol('florence_sfx_vol', sfxVol);
+    if (sfxVol > 0) {
+      ensureAudioStarted();
+      sfxMuted = false;
+    }
+    applyAudioState();
+  });
+}
+if (bgmMuteBtn) {
+  bgmMuteBtn.addEventListener('click', () => {
+    if (!audioStarted) {
+      ensureAudioStarted();
+      bgmMuted = false;
+      if (bgmVol === 0) { bgmVol = 32; saveVol('florence_bgm_vol', bgmVol); }
+    } else {
+      bgmMuted = !bgmMuted;
+      if (!bgmMuted && bgmVol === 0) { bgmVol = 32; saveVol('florence_bgm_vol', bgmVol); }
+    }
+    applyAudioState();
+  });
+}
+if (sfxMuteBtn) {
+  sfxMuteBtn.addEventListener('click', () => {
+    if (!audioStarted) {
+      ensureAudioStarted();
+      sfxMuted = false;
+      if (sfxVol === 0) { sfxVol = 85; saveVol('florence_sfx_vol', sfxVol); }
+    } else {
+      sfxMuted = !sfxMuted;
+      if (!sfxMuted && sfxVol === 0) { sfxVol = 85; saveVol('florence_sfx_vol', sfxVol); }
+    }
+    applyAudioState();
+  });
+}
+if (audioAllToggle) {
+  audioAllToggle.addEventListener('click', () => {
+    const anyOn = audioStarted && ((!bgmMuted && bgmVol > 0) || (!sfxMuted && sfxVol > 0));
+    if (anyOn) {
+      bgmMuted = true;
+      sfxMuted = true;
+    } else {
+      ensureAudioStarted();
+      bgmMuted = false;
+      sfxMuted = false;
+      if (bgmVol === 0) { bgmVol = 32; saveVol('florence_bgm_vol', bgmVol); }
+      if (sfxVol === 0) { sfxVol = 85; saveVol('florence_sfx_vol', sfxVol); }
+    }
+    applyAudioState();
+  });
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    canonPlayer.setMuted(true);
+    ambience.setMuted(true);
+    H.setSoundMuted?.(true);
+  } else {
+    applyAudioState();
+  }
+});
+
+H.onStep((_, dt) => {
+  if (!audioStarted) return;
+  const hx = hero.group.position.x, hz = hero.group.position.z;
+  ambience.update(dt, {
+    hx, hz,
+    camYaw: H.view.yaw,
+    mood: targetMood,
+    arnoDist: distToArno(hx, hz),
+    boats: arnoBoats,
+  });
+});
+
+window.__florenceAudio = {
+  getState: () => ({
+    audioStarted,
+    bgmVol,
+    sfxVol,
+    bgmMuted,
+    sfxMuted,
+    lastSurface: window.__florenceLastSurface || null,
+    ambience: ambience.getDebugState(),
+    musicRunning: canonPlayer.running,
+    track: 'canon-violin-guitar',
+  }),
+};
+
+const playChime = (notes) => {
+  if (audioStarted && !bgmMuted && bgmVol > 0) canonPlayer.chime(notes, { vel: 0.08, step: 0.06 });
+};
+
+if (btnGoBridge) btnGoBridge.addEventListener('click', () => {
+  teleportTo(HERO_START[0], HERO_START[1], pvDir);
+  playChime([60, 64, 67, 72]);
+});
 if (btnGoCafe) btnGoCafe.addEventListener('click', () => {
   teleportTo(CAFE_SPOT[0], CAFE_SPOT[1], [-cafeSin, cafeCos]);
-  // Immediately ripple open the riverside café terrace & Ponte Vecchio view!
   hasMovedOnce = true;
+  playChime([62, 65, 69, 74]);
 });
 if (btnGoSignoria) btnGoSignoria.addEventListener('click', () => {
   teleportTo(SIGNORIA_SPOT[0], SIGNORIA_SPOT[1], [0.85, 0.5]);
-  // Entering Piazza della Signoria immediately ripples open the entire square around the traveler!
   hasMovedOnce = true;
+  playChime([65, 69, 72, 77]);
 });
+
+// Animated Opening How-To-Play Walkthrough Overlay
+const introOverlay = document.getElementById('introOverlay');
+const introStartBtn = document.getElementById('introStartBtn');
+const introMuteBtn = document.getElementById('introMuteBtn');
+const introCloseBtn = document.getElementById('introCloseBtn');
+const btnHelp = document.getElementById('btnHelp');
+const introSlides = document.querySelectorAll('.intro-slide');
+const introDots = document.querySelectorAll('.intro-dot');
+const introWalkText = document.getElementById('introWalkText');
+const introCamText = document.getElementById('introCamText');
+if (isTouchUI()) {
+  if (introWalkText) introWalkText.textContent = '拖动左下角摇杆沿街道行走，自动避开建筑与河道，遇见咖啡店、餐厅与导游。';
+  if (introCamText) introCamText.textContent = '单指拖动 360° 旋转俯仰，双指捏合缩放远近，尽览老桥与领主广场。';
+}
+let introIdx = 0, introTimer = null;
+const showIntroSlide = (i) => {
+  introIdx = (i + introSlides.length) % introSlides.length;
+  introSlides.forEach((s, idx) => s.classList.toggle('active', idx === introIdx));
+  introDots.forEach((d, idx) => d.classList.toggle('active', idx === introIdx));
+};
+const startIntroAuto = () => {
+  if (introTimer) clearInterval(introTimer);
+  introTimer = setInterval(() => showIntroSlide(introIdx + 1), 3000);
+};
+const stopIntroAuto = () => {
+  if (introTimer) { clearInterval(introTimer); introTimer = null; }
+};
+const closeIntro = (withAudio) => {
+  if (!introOverlay) return;
+  introOverlay.classList.add('hidden');
+  stopIntroAuto();
+  if (withAudio) {
+    ensureAudioStarted();
+    bgmMuted = false;
+    sfxMuted = false;
+    applyAudioState();
+    canonPlayer.chime([62, 66, 69, 74], { vel: 0.08, step: 0.065 });
+  } else {
+    audioStarted = false;
+    applyAudioState();
+  }
+};
+const openIntro = () => {
+  if (!introOverlay) return;
+  showIntroSlide(0);
+  introOverlay.classList.remove('hidden');
+  startIntroAuto();
+};
+introDots.forEach((d) => {
+  d.addEventListener('click', () => {
+    showIntroSlide(Number(d.dataset.dot) || 0);
+    startIntroAuto();
+  });
+});
+if (introStartBtn) introStartBtn.addEventListener('click', () => closeIntro(true));
+if (introMuteBtn) introMuteBtn.addEventListener('click', () => closeIntro(false));
+if (introCloseBtn) introCloseBtn.addEventListener('click', () => closeIntro(false));
+if (btnHelp) btnHelp.addEventListener('click', openIntro);
+if (new URLSearchParams(location.search).has('shot')) {
+  introOverlay?.classList.add('hidden');
+} else {
+  startIntroAuto();
+}
 if (btnFold && btnFull) {
   btnFold.addEventListener('click', () => {
     foldBackEnabled = true;
@@ -1446,7 +1761,6 @@ H.lamp(47.0, 5.0, -22.0, 1.1, 20); // Palazzo Vecchio entrance warm glow
 H.lamp(29.1, 4.2, -17.1, 0.9, 16); // Loggia dei Lanzi arches warm glow
 
 // Smooth real-time lighting mood transition (日光 / 夕阳 / 暮夜 / 雪景) + liquid-gold Arno & northern snowfall!
-let currentMood = 'sunset', targetMood = 'sunset', moodBlend = 1;
 const sunsetGlowEl = document.getElementById('sunsetGlow');
 const snowFrostEl = document.getElementById('snowFrost');
 const moodSunsetAmt = (m) => (m === 'sunset' ? 1 : 0);
@@ -1478,7 +1792,7 @@ const applyMoodFX = (sunsetAmt, snowAmt) => {
   if (snowFrostEl) snowFrostEl.style.opacity = String((snowAmt * 0.65).toFixed(3));
   setSnowCapsVisible(snowAmt > 0.35);
 };
-applyMoodFX(1, 0);
+applyMoodFX(0, 1);
 
 const moodBtns = document.querySelectorAll('[data-mood]');
 moodBtns.forEach((btn) => {
@@ -1524,12 +1838,21 @@ H.onStep((time, dt) => {
 
 H.start();
 hero.reset(1);
-// Optional clean showcase photo framing via URL params (?shot=1&open=1&spot=...&mood=...&yaw=...&pitch=...&dist=...)
+// Default startup: FULL-UNFOLDED Snowy Piazza della Signoria with hero at square center!
 {
   const qp = new URLSearchParams(location.search);
-  if (qp.get('open') === '1') {
+  const startFolded = qp.get('open') === '0';
+  if (startFolded) {
+    foldBackEnabled = true;
+    hasMovedOnce = false;
+    btnFold?.classList.add('active');
+    btnFull?.classList.remove('active');
+    for (const it of revealItems) { it.target = 0; it.h.reset(0); }
+  } else {
     foldBackEnabled = false;
     hasMovedOnce = true;
+    btnFull?.classList.add('active');
+    btnFold?.classList.remove('active');
     for (const it of revealItems) { it.target = 1; it.h.reset(1); }
   }
   const sp = qp.get('spot');
@@ -1541,16 +1864,15 @@ hero.reset(1);
     window.__papercraft?.place(tx, tz);
   }
   const md = qp.get('mood');
-  if (md && (md === 'day' || md === 'sunset' || md === 'night' || md === 'snow')) {
-    currentMood = targetMood = md; moodBlend = 1;
-    H.mixMood(md, md, 1);
-    applyMoodFX(moodSunsetAmt(md), moodSnowAmt(md));
-  }
+  const startMood = (md && (md === 'day' || md === 'sunset' || md === 'night' || md === 'snow')) ? md : 'snow';
+  currentMood = targetMood = startMood; moodBlend = 1;
+  H.mixMood(startMood, startMood, 1);
+  applyMoodFX(moodSunsetAmt(startMood), moodSnowAmt(startMood));
+  moodBtns.forEach((b) => b.classList.toggle('active', b.dataset.mood === startMood));
   if (qp.has('yaw')) H.view.yaw = H.view.tyaw = Number(qp.get('yaw'));
   if (qp.has('pitch')) H.view.pitch = H.view.tpitch = Number(qp.get('pitch'));
   if (qp.has('dist')) H.view.dist = Number(qp.get('dist'));
 }
-// All buildings remain CLOSED (p = 0) at startup until the user walks with Arrow keys!
 } catch (err) {
   console.error('SCENE_INIT_ERROR:', err);
   const el = document.getElementById('spotLabel');

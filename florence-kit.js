@@ -348,12 +348,12 @@ export function buildOrigamiHouse({ w, d, wallH, roofH, wallMat, roofMat, overha
   // Front facade standing on the page hinge line (z = 0)
   const front = makeScaledPanel(w, wallH, wallMat);
 
-  // Side walls hinged to front facade's left & right vertical edges (fold flat behind front at p = 0)
-  const right = new THREE.Group(); right.position.set(w / 2, 0, -T);
+  // Side walls hinged to front facade's left & right vertical edges (staggered Z so zero coplanar Z-fighting folded!)
+  const right = new THREE.Group(); right.position.set(w / 2, 0, -T * 1.15);
   const rWall = makeScaledPanel(d, wallH, wallMat); rWall.position.x = d / 2;
   right.add(rWall);
 
-  const left = new THREE.Group(); left.position.set(-w / 2, 0, -T);
+  const left = new THREE.Group(); left.position.set(-w / 2, 0, -T * 2.25);
   const lWall = makeScaledPanel(d, wallH, wallMat); lWall.position.x = -d / 2;
   left.add(lWall);
 
@@ -369,7 +369,7 @@ export function buildOrigamiHouse({ w, d, wallH, roofH, wallMat, roofMat, overha
   const S = Math.hypot(d / 2, roofH);
   const L = S + overhang;
 
-  const roofF = new THREE.Group(); roofF.position.set(0, wallH, -T * 0.4);
+  const roofF = new THREE.Group(); roofF.position.set(0, wallH, -T * 0.45);
   const rfM = makeScaledPanel(w + 2 * overhang, L, roofMat); rfM.position.y = -overhang * 0.5;
   roofF.add(rfM);
 
@@ -381,8 +381,9 @@ export function buildOrigamiHouse({ w, d, wallH, roofH, wallMat, roofMat, overha
   g.add(front, right, left, roofF);
 
   // Optional wrought-iron Florentine wall sconce lantern attached to unscaled `g` (flush against front wall at z = +0.02, projecting outward into street!)
+  let lampCard = null;
   if (arguments[0].wallLamp) {
-    const lampCard = makeCard(arguments[0].wallLamp.pts, {
+    lampCard = makeCard(arguments[0].wallLamp.pts, {
       materials: arguments[0].wallLamp.materials, thickness: 0.05,
     });
     lampCard.position.set(0, Math.min(wallH * 0.52, 2.2), 0.38);
@@ -396,17 +397,25 @@ export function buildOrigamiHouse({ w, d, wallH, roofH, wallMat, roofMat, overha
     const k2 = sm5(0.32, 0.96, k);
     const over = k > 1 ? (k - 1) : 0;
 
-    // Gables swing out 90° from folded flat behind facade (±PI -> ±PI/2)
+    // Lift front facade slightly proud of ground/snow when lying flat; settle flush to z=0 when standing
+    front.position.z = 0.05 * (1 - Math.min(1, k));
+
+    // Gables swing out 90° from folded flat behind facade (±PI -> ±PI/2); hidden when flat to prevent Z-fighting
     right.rotation.y = Math.PI - (Math.PI / 2) * k1;
     left.rotation.y = -Math.PI + (Math.PI / 2) * k1;
     backPiv.rotation.y = (Math.PI / 2) * k1;
-    backPiv.visible = k1 > 0.12;
+    right.visible = left.visible = k1 > 0.015;
+    backPiv.visible = k1 > 0.14;
 
-    // Roof slopes unfold from accordion-flat behind facade (-PI / +PI) up & over to exact pitched gable!
+    // Roof slopes slide cleanly behind facade as they close & hide when flat so zero sub-layers flicker
+    roofF.position.z = -T * 0.45 * k2 - T * 1.35 * (1 - k2);
+    roofB.position.z = -T * 1.15 * (1 - k2);
+    roofF.visible = k2 > 0.015;
     const fTarget = -(Math.PI / 2 - phi);
     const bTarget = -2 * phi;
     roofF.rotation.x = -Math.PI + (fTarget + Math.PI) * k2 + over * 0.18;
     roofB.rotation.x = Math.PI + (bTarget - Math.PI) * k2 - over * 0.12;
+    if (lampCard) lampCard.visible = k > 0.08;
   };
   g.userData.follow(0);
   return g;
@@ -585,7 +594,9 @@ export function buildPalazzoVecchio({ paper, w = 22, d = 16, seed = 900 }) {
   const capGrp = new THREE.Group(); capGrp.position.set(0, tH, 0); capGrp.add(capCard1, capCard2);
   // Thick northern snow cap on Torre di Arnolfo's spire & Palazzo Vecchio's roof terrace!
   addSnowCap(capGrp, tW * 0.92, 0.28, tW * 0.92, 0, 0.18, 0);
-  addSnowCap(lidPiv, w + 0.2, d + 0.2, 0.26, 0, (d + 0.2) / 2, 0.16);
+  const lidSnowWrap = new THREE.Group();
+  lidPiv.add(lidSnowWrap);
+  addSnowCap(lidSnowWrap, w + 0.2, d + 0.2, 0.26, 0, (d + 0.2) / 2, 0.16);
   towerGrp.add(capGrp);
 
   // Hero-grade multi-part 3D articulated sculptures on real 3D porphyry-red marble plinths + terracotta planters!
@@ -802,11 +813,17 @@ export function buildPalazzoVecchio({ paper, w = 22, d = 16, seed = 900 }) {
 
     const wTilt = -(1 - eBase) * (Math.PI / 2) + over * 0.03;
     const wSy = 0.02 + 0.98 * eBase;
-    for (const pw of [pF, pB, pR, pL]) { pw.rotation.x = wTilt; pw.scale.y = wSy; }
+    for (const [idx, pw] of [pF, pB, pR, pL].entries()) {
+      pw.visible = eBase > 0.025;
+      pw.position.y = idx * 0.012 * (1 - eBase);
+      pw.rotation.x = wTilt;
+      pw.scale.y = wSy;
+    }
 
-    // Terracotta roof lid stays visible lying flat on the folded packet at p = 0!
-    lidPiv.position.y = 0.1 + (baseH - 0.1) * eBase;
+    // Terracotta roof lid stays visible lying cleanly above ground/snow at p = 0!
+    lidPiv.position.y = 0.14 + (baseH - 0.14) * eBase;
     lidPiv.rotation.x = -Math.PI / 2 - over * 0.04;
+    lidSnowWrap.visible = eBase > 0.55;
 
     towerGrp.visible = eTower > 0.01;
     towerGrp.position.y = (baseH - 0.5) * wSy;
@@ -1095,17 +1112,25 @@ export function buildLoggiaDeiLanzi({ paper, w = 16.8, d = 6.0, h = 6.2, seed = 
 
   g.add(frontPiv, backPiv, sideR, sideL, roofLid, loggiaStatues);
   // Thick white winter snow blanket on Loggia dei Lanzi's wide cornice roof!
-  addSnowCap(roofLid, w + 0.22, d + 0.22, 0.24, 0, (d + 0.22) / 2, 0.16);
+  const lgSnowWrap = new THREE.Group();
+  roofLid.add(lgSnowWrap);
+  addSnowCap(lgSnowWrap, w + 0.22, d + 0.22, 0.24, 0, (d + 0.22) / 2, 0.16);
   g.userData.follow = (p) => {
     const k = Math.max(0, p);
     const eW = sm5(0.0, 0.6, k);
     const eS = sm5(0.38, 0.96, k);
     const tilt = -(1 - eW) * (Math.PI / 2);
     const sy = 0.02 + 0.98 * eW;
-    for (const pw of [frontPiv, backPiv, sideR, sideL]) { pw.rotation.x = tilt; pw.scale.y = sy; }
-    // Roof lid remains visibly flat on the page at p = 0 and rises with the walls!
-    roofLid.position.y = 0.1 + (h - 0.1) * eW;
+    for (const [idx, pw] of [frontPiv, backPiv, sideR, sideL].entries()) {
+      pw.visible = eW > 0.025;
+      pw.position.y = idx * 0.012 * (1 - eW);
+      pw.rotation.x = tilt;
+      pw.scale.y = sy;
+    }
+    // Roof lid remains visibly flat cleanly above ground/snow at p = 0 and rises with the walls!
+    roofLid.position.y = 0.14 + (h - 0.14) * eW;
     roofLid.rotation.x = -Math.PI / 2;
+    lgSnowWrap.visible = eW > 0.55;
     loggiaStatues.visible = eS > 0.01;
     loggiaStatues.scale.y = 0.03 + 0.97 * eS;
   };
@@ -1302,7 +1327,10 @@ export function buildNeptuneFountain({ paper, seed = 980 }) {
     const eB = sm5(0.0, 0.52, k);
     const eS = sm5(0.32, 0.96, k);
     const over = k > 1 ? (k - 1) : 0;
+    basinGrp.position.y = 0.045 * (1 - eB);
     basinGrp.scale.y = 0.04 + 0.96 * eB;
+    basin.visible = eB > 0.08;
+    rimGroup.visible = eB > 0.18;
     waterM.visible = eB > 0.35;
     statGrp.visible = eS > 0.02;
     statGrp.position.y = 0.84 * basinGrp.scale.y;
@@ -1358,7 +1386,8 @@ export function buildCosimoStatue({ paper, seed = 995 }) {
     const eP = sm5(0.0, 0.55, k);
     const eF = sm5(0.3, 0.96, k);
     const over = k > 1 ? (k - 1) : 0;
-    // Plinth flattens cleanly to a marble ground tile at p = 0 (never sticks up as a tilted pillar!)
+    // Plinth flattens cleanly to a marble ground tile at p = 0 (never sticks up as a tilted pillar or Z-fights!)
+    plinthGrp.visible = eP > 0.04;
     plinthGrp.scale.y = 0.03 + 0.97 * eP;
     fig.visible = eF > 0.02;
     fig.position.y = plH * plinthGrp.scale.y;
@@ -1425,15 +1454,20 @@ export function buildStreetSign({ paper, name, seed = 1 }) {
   });
   plaque.position.set(0, postH - 0.15, 0);
   // Fluffy northern snow cap perched right on top of every marble street sign!
-  addSnowCap(g, plaqueW + 0.04, 0.16, 0.19, 0, postH - 0.15 + plaqueH + 0.06, 0);
+  const signSnowWrap = new THREE.Group();
+  g.add(signSnowWrap);
+  addSnowCap(signSnowWrap, plaqueW + 0.04, 0.16, 0.19, 0, postH - 0.15 + plaqueH + 0.06, 0);
 
   g.add(postCard, postCard2, plaque);
   g.userData.follow = (p) => {
     const k = Math.max(0, p);
     const e = sm5(0.0, 0.88, k);
     const over = k > 1 ? (k - 1) : 0;
-    // True papercraft slot-and-hinge fold: cross post closes flat into postCard so NOTHING sticks up at p = 0!
+    // True papercraft slot-and-hinge fold: cross post & snow cap tuck cleanly away at p = 0 so ZERO flicker!
+    postCard2.visible = e > 0.03;
     postCard2.rotation.y = (Math.PI / 2) * e;
+    signSnowWrap.visible = e > 0.55;
+    g.position.y = 0.05 * (1 - e);
     g.rotation.x = -(Math.PI / 2) * (1 - e) + over * 0.16;
   };
   g.userData.follow(0);
@@ -2020,10 +2054,16 @@ export function buildPonteVecchio({ H, pool, center, yaw, span = 45.7, deckY = 2
   g.userData.follow = (p) => {
     const eDeck = sm5(0.04, 0.55, p);
     const eSides = sm5(0.14, 0.72, p);
-    for (const r of ramps) r.piv.rotation.x = -(Math.PI / 2 - rampAng * eDeck);
-    flatPiv.position.y = deckY * eDeck + 0.02 * (1 - eDeck);
+    for (const r of ramps) {
+      r.piv.position.y = 0.02 + 0.055 * (1 - eDeck);
+      r.piv.rotation.x = -(Math.PI / 2 - rampAng * eDeck);
+    }
+    flatPiv.position.y = deckY * eDeck + 0.08 * (1 - eDeck);
     flatPiv.rotation.x = -Math.PI / 2;
-    for (const s of sides) s.piv.rotation.z = s.sx * (-Math.PI / 2 * (1 - eSides));
+    for (const s of sides) {
+      s.piv.visible = eSides > 0.04;
+      s.piv.rotation.z = s.sx * (-Math.PI / 2 * (1 - eSides));
+    }
     centralLoggiaGrp.position.y = deckY * eDeck;
     centralLoggiaGrp.visible = eSides > 0.25;
     strutsGrp.position.y = deckY * eDeck;
