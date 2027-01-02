@@ -15,7 +15,7 @@
 import * as THREE from 'three';
 import * as P2 from 'papercraft/lib/paperkit-2d.js';
 import { paperTextures, paperMaterial, makeCard, crossCard, WalkField, fitShadow, hinge, paperLights, enableSoftShadows, PaperPost, PAPER_LIGHT, setPrintScale, cardClips } from 'papercraft/lib/paperkit-3d.js?v=3';
-import { PaperSound, FLAP, hashSeed, renderOffline, encodeWav16 } from 'papercraft/lib/paper-sound.js?v=2';
+import { PaperSound, FLAP, hashSeed, renderOffline, encodeWav16 } from 'papercraft/lib/paper-sound.js?v=3';
 import { windSway } from 'papercraft/lib/paper-motion.js';
 
 /** Measured light sets of the example world. The prints never change: only light, shadow tint, haze and grade. Night
@@ -88,7 +88,7 @@ export const MOODS = {
  */
 export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, ground = '#d9d2c2', view: view0 = {}, testView = { dist: 38, target: [3, 1.5, -6] },
   heroHeight = 3.6, light = {}, lens = {}, walk: walkOpts = { step: 0.75, radius: 0.6 }, moods = MOODS, play = false, focus = null, mood = null, stock = '#f7f0e2', walkArea = null, camBox = null,
-  size = null, aspect = null, subject = null, rotate = false, autoOpen = true, flapVoicing = null, roam = false, crossTurn = 24, lockCenter = false, mobile = null } = {}) {
+  size = null, aspect = null, subject = null, rotate = false, autoOpen = true, flapVoicing = null, roam = false, crossTurn = 24, lockCenter = false, mobile = null, walkSpeed = 1.9 } = {}) {
   const isMobile = mobile ?? (matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) <= 720);
   const T0 = performance.now();
   // print costs by the scene line that asked for them: __papercraft.printStats() (and a console line when the build is
@@ -703,7 +703,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
     const KEYS = { ...WASD_KEYS, ...ARROW_KEYS };
     const keys = new Set(), heroPos = new THREE.Vector3(), camOff = new THREE.Vector3(), shadowAt = new THREE.Vector3().copy(target);
     const HERO0 = new THREE.Vector3(), TARGET0 = new THREE.Vector3().copy(target);   // FO: the follow offset for this frame shape
-    const SPEED = 1.9 * heroHeight, ACCEL = 28 * heroHeight, TURN = 13, LEAN = 3.5 * Math.PI / 180, LEAN_W = 2 * Math.PI * 3.4, LEAN_Z = 0.75, ROLL = 4 * Math.PI / 180;
+    const SPEED = walkSpeed * heroHeight, ACCEL = Math.max(28, walkSpeed * 14) * heroHeight, TURN = 15, LEAN = 3.5 * Math.PI / 180, LEAN_W = 2 * Math.PI * 3.4, LEAN_Z = 0.75, ROLL = 4 * Math.PI / 180;
     let facing = 1, moved = false;   // moved: the hero has walked (keys or walkPath): the camera follows, the lens too
     let walked = 0, gait = 0;        // the distance walked and how much he is walking (0 standing .. 1 striding)
     let stepN = 0;                   // footfalls so far (one per H.heroStep walked)

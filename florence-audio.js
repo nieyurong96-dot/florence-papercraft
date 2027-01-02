@@ -197,30 +197,81 @@ const CANON_SCORE = {
   ],
 };
 
-function scheduleViolinNote(ctx, dest, noiseBuf, midi, when, dur, vel, pan = 0.16) {
+function synthGuitarBuffer(ctx, midi) {
+  const sr = ctx.sampleRate;
+  const f0 = midiToHz(midi);
+  const dur = midi < 50 ? 1.85 : midi < 58 ? 1.65 : 1.45;
+  const n = Math.max(1, Math.ceil(dur * sr));
+  const buf = ctx.createBuffer(1, n, sr);
+  const d = buf.getChannelData(0);
+  const baseTau = dur * 0.34;
+  // 6 warm damped nylon-string harmonics (upper partials decay naturally faster)
+  const hAmps = [1.0, 0.48, 0.24, 0.12, 0.06, 0.03];
+  const phases = new Float64Array(6);
+  const incs = new Float64Array(6);
+  const decs = new Float64Array(6);
+  const envs = new Float64Array(6);
+  for (let k = 0; k < 6; k++) {
+    const h = k + 1;
+    const fh = f0 * h * Math.sqrt(1 + 0.00012 * h * h);
+    if (fh > sr * 0.4) { envs[k] = 0; continue; }
+    incs[k] = (2 * Math.PI * fh) / sr;
+    envs[k] = hAmps[k];
+    decs[k] = Math.exp(-1 / (Math.max(0.08, baseTau / Math.pow(h, 0.78)) * sr));
+  }
+  // Brief 6 ms fingertip pluck transient (seeded deterministic noise)
+  let s = ((midi * 7919) | 0) || 0x2545f491;
+  const rand = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s | 0) / 2147483648; };
+  const plkN = Math.min(n, Math.ceil(0.006 * sr));
+  const plkDec = Math.exp(-1 / (0.002 * sr));
+  let plkEnv = 0.22;
+  // Gentle cedar-body low-pass
+  const lpHz = clamp(f0 * 4.2, 850, 2100);
+  const aLp = 1 - Math.exp((-2 * Math.PI * lpHz) / sr);
+  const attN = Math.max(1, Math.round(0.004 * sr));
+  const fadeStart = Math.floor(n * 0.88), fadeLen = Math.max(1, n - fadeStart);
+  let lp = 0, peak = 1e-6;
+  for (let i = 0; i < n; i++) {
+    let sum = 0;
+    for (let k = 0; k < 6; k++) {
+      if (envs[k] === 0) continue;
+      sum += Math.sin(phases[k]) * envs[k];
+      phases[k] += incs[k];
+      envs[k] *= decs[k];
+    }
+    if (i < plkN) { sum += rand() * plkEnv; plkEnv *= plkDec; }
+    lp += aLp * (sum - lp);
+    let y = lp;
+    if (i < attN) { const u = i / attN; y *= u * u * (3 - 2 * u); }
+    if (i >= fadeStart) { const u = 1 - (i - fadeStart) / fadeLen; y *= u * u * (3 - 2 * u); }
+    d[i] = y;
+    const a = Math.abs(y);
+    if (a > peak) peak = a;
+  }
+  const g = 0.88 / peak;
+  for (let i = 0; i < n; i++) d[i] *= g;
+  return buf;
+}
+
+function scheduleViolinNote(ctx, dest, noiseBuf, midi, when, dur, vel, onDone = null) {
   const t0 = Math.max(ctx.currentTime, when);
   const d0 = Math.max(0.18, dur);
   const isLong = d0 >= 0.5;
   const f0 = midiToHz(midi);
   const v0 = Math.max(0.001, vel);
 
-  // Dual detuned saw + warm triangle singing core
+  // Lean per-note graph: 2 oscillators + optional vibrato + 1 dynamic LP + 1 env Gain (body formants live on shared violinBus!)
   const oSaw = ctx.createOscillator(); oSaw.type = 'sawtooth'; oSaw.frequency.setValueAtTime(f0, t0);
-  const oDet = ctx.createOscillator(); oDet.type = 'sawtooth'; oDet.frequency.setValueAtTime(f0, t0);
-  oDet.detune.setValueAtTime(2.6, t0);
   const oTri = ctx.createOscillator(); oTri.type = 'triangle'; oTri.frequency.setValueAtTime(f0, t0);
-
-  const gSaw = ctx.createGain(); gSaw.gain.value = 0.48;
-  const gDet = ctx.createGain(); gDet.gain.value = 0.14;
+  const gSaw = ctx.createGain(); gSaw.gain.value = 0.58;
   const gTri = ctx.createGain(); gTri.gain.value = 0.42;
 
-  // Expressive delayed 5.6 Hz vibrato only on sustained notes (>= 0.42 s)
-  let vib = null;
+  let vib = null, vibG = null;
   if (d0 >= 0.42) {
     vib = ctx.createOscillator();
     vib.type = 'sine';
     vib.frequency.setValueAtTime(5.6, t0);
-    const vibG = ctx.createGain();
+    vibG = ctx.createGain();
     const vibStart = Math.min(t0 + 0.14, t0 + d0 * 0.38);
     const vibFull = Math.max(vibStart + 0.04, Math.min(t0 + 0.45, t0 + d0 * 0.78));
     vibG.gain.setValueAtTime(0.0001, t0);
@@ -228,36 +279,10 @@ function scheduleViolinNote(ctx, dest, noiseBuf, midi, when, dur, vel, pan = 0.1
     vibG.gain.linearRampToValueAtTime(f0 * 0.0055, vibFull);
     vib.connect(vibG);
     vibG.connect(oSaw.frequency);
-    vibG.connect(oDet.frequency);
     vibG.connect(oTri.frequency);
   }
 
-  const mix = ctx.createGain();
-  mix.gain.value = 1;
-  oSaw.connect(gSaw); oDet.connect(gDet); oTri.connect(gTri);
-  gSaw.connect(mix); gDet.connect(mix); gTri.connect(mix);
-
-  // Subtle horsehair rosin bow attack breath
-  let bowSrc = null;
-  if (noiseBuf) {
-    bowSrc = ctx.createBufferSource();
-    bowSrc.buffer = noiseBuf;
-    const bowBp = ctx.createBiquadFilter();
-    bowBp.type = 'bandpass'; bowBp.frequency.value = 2600; bowBp.Q.value = 1.4;
-    const bowG = ctx.createGain();
-    const bPeakAt = t0 + Math.min(0.06, d0 * 0.35);
-    const bEndAt = Math.max(bPeakAt + 0.02, t0 + Math.min(0.18, d0 * 0.8));
-    bowG.gain.setValueAtTime(0.0001, t0);
-    bowG.gain.linearRampToValueAtTime(Math.max(0.0004, v0 * 0.022), bPeakAt);
-    bowG.gain.exponentialRampToValueAtTime(0.0001, bEndAt);
-    bowSrc.connect(bowBp); bowBp.connect(bowG); bowG.connect(mix);
-  }
-
-  // Acoustic violin spruce/maple body formant chain
-  const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 190; hp.Q.value = 0.7;
-  const fA0 = ctx.createBiquadFilter(); fA0.type = 'peaking'; fA0.frequency.value = 285; fA0.Q.value = 1.6; fA0.gain.value = 3.5;
-  const fB1 = ctx.createBiquadFilter(); fB1.type = 'peaking'; fB1.frequency.value = 520; fB1.Q.value = 1.5; fB1.gain.value = 4.5;
-  const fBr = ctx.createBiquadFilter(); fBr.type = 'peaking'; fBr.frequency.value = 2400; fBr.Q.value = 1.8; fBr.gain.value = 2.5;
+  // Dynamic bow-brightness low-pass filter
   const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.65;
   const lpPeakAt = t0 + Math.min(0.14, d0 * 0.42);
   const lpEndAt = Math.max(lpPeakAt + 0.03, t0 + d0);
@@ -265,7 +290,23 @@ function scheduleViolinNote(ctx, dest, noiseBuf, midi, when, dur, vel, pan = 0.1
   lp.frequency.exponentialRampToValueAtTime(2950, lpPeakAt);
   lp.frequency.exponentialRampToValueAtTime(1900, lpEndAt);
 
-  // Articulation-aware bow envelope (silky legato for long notes, crisp detache for short notes)
+  // Subtle horsehair rosin bow breath on entry
+  let bowSrc = null, bowBp = null, bowG = null;
+  if (noiseBuf) {
+    bowSrc = ctx.createBufferSource();
+    bowSrc.buffer = noiseBuf;
+    bowBp = ctx.createBiquadFilter();
+    bowBp.type = 'bandpass'; bowBp.frequency.value = 2600; bowBp.Q.value = 1.4;
+    bowG = ctx.createGain();
+    const bPeakAt = t0 + Math.min(0.06, d0 * 0.35);
+    const bEndAt = Math.max(bPeakAt + 0.02, t0 + Math.min(0.18, d0 * 0.8));
+    bowG.gain.setValueAtTime(0.0001, t0);
+    bowG.gain.linearRampToValueAtTime(Math.max(0.0004, v0 * 0.022), bPeakAt);
+    bowG.gain.exponentialRampToValueAtTime(0.0001, bEndAt);
+    bowSrc.connect(bowBp); bowBp.connect(bowG); bowG.connect(lp);
+  }
+
+  // Articulation-aware bow envelope
   const att = isLong ? Math.min(0.085, d0 * 0.28) : Math.min(0.026, d0 * 0.22);
   const rel = isLong ? Math.min(0.16, d0 * 0.32) : Math.min(0.055, d0 * 0.28);
   const mid = t0 + Math.max(att + 0.01, (d0 - rel) * 0.58);
@@ -279,80 +320,43 @@ function scheduleViolinNote(ctx, dest, noiseBuf, midi, when, dur, vel, pan = 0.1
   env.gain.setValueAtTime(v0 * 0.98, susEnd);
   env.gain.exponentialRampToValueAtTime(0.0001, envEnd);
 
-  const panNode = ctx.createStereoPanner();
-  panNode.pan.value = clamp(pan, -1, 1);
-
-  mix.connect(hp); hp.connect(fA0); fA0.connect(fB1); fB1.connect(fBr); fBr.connect(lp);
-  lp.connect(env); env.connect(panNode); panNode.connect(dest);
+  oSaw.connect(gSaw); oTri.connect(gTri);
+  gSaw.connect(lp); gTri.connect(lp);
+  lp.connect(env); env.connect(dest);
 
   const stopAt = envEnd + 0.05;
-  oSaw.start(t0); oDet.start(t0); oTri.start(t0);
-  oSaw.stop(stopAt); oDet.stop(stopAt); oTri.stop(stopAt);
+  oSaw.onended = () => {
+    try {
+      oSaw.disconnect(); oTri.disconnect(); gSaw.disconnect(); gTri.disconnect();
+      if (vib) vib.disconnect();
+      if (vibG) vibG.disconnect();
+      if (bowSrc) bowSrc.disconnect();
+      if (bowBp) bowBp.disconnect();
+      if (bowG) bowG.disconnect();
+      lp.disconnect(); env.disconnect();
+    } catch {}
+    if (onDone) onDone(oSaw);
+  };
+  oSaw.start(t0); oTri.start(t0);
+  oSaw.stop(stopAt); oTri.stop(stopAt);
   if (vib) { vib.start(t0); vib.stop(stopAt); }
   if (bowSrc) { bowSrc.start(t0, Math.random() * 1.8); bowSrc.stop(Math.min(stopAt, t0 + Math.min(0.24, d0))); }
   return oSaw;
 }
 
-function scheduleGuitarPluck(ctx, dest, noiseBuf, midi, when, { vel = 0.14, pan = null, dur = null } = {}) {
+function scheduleGuitarBufferNote(ctx, dest, buffer, when, vel = 0.14, onDone = null) {
   const t0 = Math.max(ctx.currentTime, when);
-  const d0 = Math.max(0.25, dur ?? (midi < 50 ? 1.95 : midi < 58 ? 1.65 : 1.35));
-  const f0 = midiToHz(midi);
-  const v0 = Math.max(0.0008, vel);
-  const gPan = pan !== null ? pan : clamp(-0.24 + (midi - 42) * 0.0055, -0.24, -0.10);
-
-  // Classical nylon-string core: warm triangle + soft sawtooth + gentle 2nd harmonic
-  const oTri = ctx.createOscillator(); oTri.type = 'triangle'; oTri.frequency.setValueAtTime(f0, t0);
-  const oSaw = ctx.createOscillator(); oSaw.type = 'sawtooth'; oSaw.frequency.setValueAtTime(f0, t0);
-  const oSin = ctx.createOscillator(); oSin.type = 'sine'; oSin.frequency.setValueAtTime(f0 * 2, t0);
-
-  const gTri = ctx.createGain(); gTri.gain.value = 0.68;
-  const gSaw = ctx.createGain(); gSaw.gain.value = 0.24;
-  const gSin = ctx.createGain(); gSin.gain.value = 0.14;
-
-  const mix = ctx.createGain();
-  mix.gain.value = 1;
-  oTri.connect(gTri); oSaw.connect(gSaw); oSin.connect(gSin);
-  gTri.connect(mix); gSaw.connect(mix); gSin.connect(mix);
-
-  // Soft fingertip nylon pluck transient (8 ms)
-  let plkSrc = null;
-  if (noiseBuf) {
-    plkSrc = ctx.createBufferSource();
-    plkSrc.buffer = noiseBuf;
-    const pBp = ctx.createBiquadFilter();
-    pBp.type = 'bandpass'; pBp.frequency.value = 1900; pBp.Q.value = 1.1;
-    const pG = ctx.createGain();
-    pG.gain.setValueAtTime(0.0001, t0);
-    pG.gain.linearRampToValueAtTime(Math.max(0.0003, v0 * 0.055), t0 + 0.0018);
-    pG.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.01);
-    plkSrc.connect(pBp); pBp.connect(pG); pG.connect(mix);
-  }
-
-  // Nylon brightness rolloff + cedar/soundhole wood warmth
-  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.85;
-  const lpPeak = clamp(f0 * 5.2, 1300, 3200);
-  const lpTail = clamp(f0 * 1.4, 340, 820);
-  lp.frequency.setValueAtTime(lpPeak, t0);
-  lp.frequency.exponentialRampToValueAtTime(lpTail, t0 + d0 * 0.45);
-
-  const fHole = ctx.createBiquadFilter(); fHole.type = 'peaking'; fHole.frequency.value = 115; fHole.Q.value = 1.5; fHole.gain.value = 3.5;
-  const fTop = ctx.createBiquadFilter(); fTop.type = 'peaking'; fTop.frequency.value = 230; fTop.Q.value = 1.4; fTop.gain.value = 2.5;
-
-  const env = ctx.createGain();
-  env.gain.setValueAtTime(0.0001, t0);
-  env.gain.linearRampToValueAtTime(v0, t0 + 0.008);
-  env.gain.exponentialRampToValueAtTime(0.0002, t0 + d0);
-
-  const p = ctx.createStereoPanner();
-  p.pan.value = clamp(gPan, -1, 1);
-
-  mix.connect(lp); lp.connect(fHole); fHole.connect(fTop); fTop.connect(env); env.connect(p); p.connect(dest);
-
-  const stopAt = t0 + d0 + 0.05;
-  oTri.start(t0); oSaw.start(t0); oSin.start(t0);
-  oTri.stop(stopAt); oSaw.stop(stopAt); oSin.stop(stopAt);
-  if (plkSrc) { plkSrc.start(t0, Math.random() * 1.8); plkSrc.stop(t0 + 0.02); }
-  return oTri;
+  const src = ctx.createBufferSource();
+  src.buffer = buffer;
+  const g = ctx.createGain();
+  g.gain.value = Math.max(0.001, vel);
+  src.connect(g); g.connect(dest);
+  src.onended = () => {
+    try { src.disconnect(); g.disconnect(); } catch {}
+    if (onDone) onDone(src);
+  };
+  src.start(t0);
+  return src;
 }
 
 export class CanonViolinGuitarPlayer {
@@ -363,9 +367,14 @@ export class CanonViolinGuitarPlayer {
     this.muted = false;
     this.ctx = null;
     this.chain = null;
+    this.violin1Pan = null;
+    this.violin2Pan = null;
+    this.guitarBus = null;
+    this.guitarCache = new Map();
     this.bowNoise = null;
     this.running = false;
     this.barIdx = 0;
+    this.barsScheduled = 0;
     this.nextBarAt = 0;
     this._timer = null;
     this._live = new Set();
@@ -391,16 +400,47 @@ export class CanonViolinGuitarPlayer {
       master.gain.value = this.muted ? 0 : this.baseGain * this.volume;
       bus.connect(dryG); bus.connect(conv); conv.connect(wetG);
       dryG.connect(pre); wetG.connect(pre); pre.connect(shaper); shaper.connect(master); master.connect(this.ctx.destination);
+
+      // ONE shared acoustic violin body bus (HP + A0 + B1 + brilliance) fed by two static panners
+      const vHp = this.ctx.createBiquadFilter(); vHp.type = 'highpass'; vHp.frequency.value = 190; vHp.Q.value = 0.7;
+      const vA0 = this.ctx.createBiquadFilter(); vA0.type = 'peaking'; vA0.frequency.value = 285; vA0.Q.value = 1.6; vA0.gain.value = 3.5;
+      const vB1 = this.ctx.createBiquadFilter(); vB1.type = 'peaking'; vB1.frequency.value = 520; vB1.Q.value = 1.5; vB1.gain.value = 4.5;
+      const vBr = this.ctx.createBiquadFilter(); vBr.type = 'peaking'; vBr.frequency.value = 2400; vBr.Q.value = 1.8; vBr.gain.value = 2.5;
+      vHp.connect(vA0); vA0.connect(vB1); vB1.connect(vBr); vBr.connect(bus);
+      this.violin1Pan = this.ctx.createStereoPanner(); this.violin1Pan.pan.value = 0.16; this.violin1Pan.connect(vHp);
+      this.violin2Pan = this.ctx.createStereoPanner(); this.violin2Pan.pan.value = -0.10; this.violin2Pan.connect(vHp);
+
+      // ONE shared classical guitar body bus (soundhole + cedar top + static panner)
+      const gHole = this.ctx.createBiquadFilter(); gHole.type = 'peaking'; gHole.frequency.value = 115; gHole.Q.value = 1.5; gHole.gain.value = 3.5;
+      const gTop = this.ctx.createBiquadFilter(); gTop.type = 'peaking'; gTop.frequency.value = 230; gTop.Q.value = 1.4; gTop.gain.value = 2.5;
+      const gPan = this.ctx.createStereoPanner(); gPan.pan.value = -0.18;
+      gHole.connect(gTop); gTop.connect(gPan); gPan.connect(bus);
+      this.guitarBus = gHole;
+
       this.chain = { bus, master };
       this.bowNoise = createNoiseBuffer(this.ctx, 3.0, 991, false);
+      // Pre-warm the 14 distinct nylon-guitar pitch buffers once (< 20 ms total)
+      for (const ch of Object.values(CANON_CHORDS)) {
+        for (const m of ch) this._getGuitarBuffer(m);
+      }
     }
-    if (this.ctx.state === 'suspended') this.ctx.resume();
+    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
     return this.ctx;
+  }
+  _getGuitarBuffer(midi) {
+    let ab = this.guitarCache.get(midi);
+    if (!ab) {
+      ab = synthGuitarBuffer(this.ctx, midi);
+      this.guitarCache.set(midi, ab);
+    }
+    return ab;
   }
   _syncGain(tc = 0.04) {
     if (!this.ctx || !this.chain) return;
     const target = this.muted ? 0 : this.baseGain * this.volume;
-    this.chain.master.gain.setTargetAtTime(target, this.ctx.currentTime, tc);
+    const now = this.ctx.currentTime;
+    this.chain.master.gain.cancelScheduledValues(now);
+    this.chain.master.gain.setTargetAtTime(target, now, tc);
   }
   setVolume(v) {
     this.volume = clamp(Number(v) || 0, 0, 1);
@@ -416,34 +456,47 @@ export class CanonViolinGuitarPlayer {
     this.running = true;
     this._syncGain(0.08);
     this.barIdx = 0;
+    this.barsScheduled = 0;
     this.nextBarAt = this.ctx.currentTime + 0.14;
     const beatSec = 60 / (this.score.bpm || 64);
+    const onDone = (src) => this._live.delete(src);
     const tick = () => {
       if (!this.running) return;
-      const now = this.ctx.currentTime;
-      if (this.nextBarAt < now) this.nextBarAt = now + 0.06;
-      while (this.nextBarAt < now + 1.8) {
-        const bar = this.score.bars[this.barIdx % this.score.bars.length];
-        const t = this.nextBarAt;
-        for (const [b, m, dB = 1.0, vel = 0.33] of bar.violin1 || []) {
-          const src = scheduleViolinNote(this.ctx, this.chain.bus, this.bowNoise, m, t + b * beatSec, dB * beatSec, vel, 0.16);
-          this._live.add(src);
-          src.onended = () => this._live.delete(src);
+      try {
+        if (!this.ctx || this.ctx.state !== 'running') {
+          if (this.ctx && !this.muted && !document.hidden && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+          return;
         }
-        for (const [b, m, dB = 1.0, vel = 0.21] of bar.violin2 || []) {
-          const src = scheduleViolinNote(this.ctx, this.chain.bus, this.bowNoise, m, t + b * beatSec, dB * beatSec, vel, -0.10);
-          this._live.add(src);
-          src.onended = () => this._live.delete(src);
+        const now = this.ctx.currentTime;
+        if (this.nextBarAt < now - 0.25) this.nextBarAt = now + 0.08;
+        let guard = 0;
+        while (this.nextBarAt < now + 1.5 && guard++ < 2) {
+          const bar = this.score.bars[this.barIdx % this.score.bars.length];
+          const t = this.nextBarAt;
+          for (const [b, m, dB = 1.0, vel = 0.33] of bar.violin1 || []) {
+            const src = scheduleViolinNote(this.ctx, this.violin1Pan, this.bowNoise, m, t + b * beatSec, dB * beatSec, vel, onDone);
+            this._live.add(src);
+          }
+          for (const [b, m, dB = 1.0, vel = 0.21] of bar.violin2 || []) {
+            const src = scheduleViolinNote(this.ctx, this.violin2Pan, this.bowNoise, m, t + b * beatSec, dB * beatSec, vel, onDone);
+            this._live.add(src);
+          }
+          for (const [b, m, vel = 0.13] of bar.guitar || []) {
+            const buf = this._getGuitarBuffer(m);
+            const src = scheduleGuitarBufferNote(this.ctx, this.guitarBus, buf, t + b * beatSec, vel * 1.15, onDone);
+            this._live.add(src);
+          }
+          this.nextBarAt += (bar.beats || 4) * beatSec;
+          this.barIdx++;
+          this.barsScheduled++;
         }
-        for (const [b, m, vel = 0.13] of bar.guitar || []) {
-          const src = scheduleGuitarPluck(this.ctx, this.chain.bus, this.bowNoise, m, t + b * beatSec, { vel });
-          this._live.add(src);
-          src.onended = () => this._live.delete(src);
-        }
-        this.nextBarAt += (bar.beats || 4) * beatSec;
-        this.barIdx++;
+      } catch (err) {
+        console.warn('canon tick:', err);
+      } finally {
+        if (this.running) this._timer = setTimeout(tick, 320);
       }
-      this._timer = setTimeout(tick, 380);
     };
     tick();
   }
@@ -452,6 +505,7 @@ export class CanonViolinGuitarPlayer {
     if (this._timer) { clearTimeout(this._timer); this._timer = null; }
     if (!this.ctx || !this.chain) return;
     const now = this.ctx.currentTime;
+    this.chain.master.gain.cancelScheduledValues(now);
     this.chain.master.gain.setTargetAtTime(0, now, 0.04);
     for (const src of this._live) { try { src.stop(now + 0.25); } catch {} }
     this._live.clear();
@@ -461,9 +515,8 @@ export class CanonViolinGuitarPlayer {
     if (!this.ctx || this.muted || this.ctx.state !== 'running') return;
     const t0 = this.ctx.currentTime + 0.02;
     notes.forEach((m, i) => {
-      scheduleGuitarPluck(this.ctx, this.chain.bus, this.bowNoise, m, t0 + i * step, {
-        vel, pan: clamp((i - 1.5) * 0.15, -0.5, 0.5), dur: 1.25,
-      });
+      const buf = this._getGuitarBuffer(m);
+      scheduleGuitarBufferNote(this.ctx, this.guitarBus, buf, t0 + i * step, vel * 1.1);
     });
   }
 }
@@ -491,6 +544,9 @@ export class FlorenceAmbience {
 
     this.birdTimer = 3.2;
     this.boatTimer = 1.6;
+    this._lastArnoTarget = -1;
+    this._lastWindTarget = -1;
+    this._paramAccum = 0;
   }
   unlock(sharedCtx = null) {
     if (!this.ctx) {
@@ -593,6 +649,7 @@ export class FlorenceAmbience {
     p.pan.value = clamp(pan, -0.85, 0.85);
 
     src.connect(bp); bp.connect(g); g.connect(p); p.connect(this.bus);
+    src.onended = () => { try { src.disconnect(); bp.disconnect(); g.disconnect(); } catch {} };
     src.start(t0, Math.random() * 2.4);
     src.stop(t0 + dur + 0.04);
 
@@ -608,8 +665,10 @@ export class FlorenceAmbience {
       dg.gain.linearRampToValueAtTime(dp, td + 0.005);
       dg.gain.exponentialRampToValueAtTime(0.0001, td + 0.032);
       o.connect(dg); dg.connect(p);
+      o.onended = () => { try { o.disconnect(); dg.disconnect(); } catch {} };
       o.start(td); o.stop(td + 0.04);
     }
+    setTimeout(() => { try { p.disconnect(); } catch {} }, Math.ceil((dur + 0.25) * 1000));
   }
   _triggerBirdPass(mood) {
     if (!this.ctx || !this.pinkBuf || this.muted || this.ctx.state !== 'running') return;
@@ -638,6 +697,7 @@ export class FlorenceAmbience {
         wg.gain.linearRampToValueAtTime(peak, tf + 0.025);
         wg.gain.exponentialRampToValueAtTime(0.0001, tf + 0.072);
         ws.connect(bp); bp.connect(wg); wg.connect(pan);
+        ws.onended = () => { try { ws.disconnect(); bp.disconnect(); wg.disconnect(); } catch {} };
         ws.start(tf, Math.random() * 2.5);
         ws.stop(tf + 0.09);
       }
@@ -656,8 +716,10 @@ export class FlorenceAmbience {
         cg.gain.linearRampToValueAtTime(Math.max(0.0004, 0.030 * moodScale), tc + 0.012);
         cg.gain.exponentialRampToValueAtTime(0.0001, tc + cd);
         o.connect(cg); cg.connect(pan);
+        o.onended = () => { try { o.disconnect(); cg.disconnect(); } catch {} };
         o.start(tc); o.stop(tc + cd + 0.02);
       }
+      setTimeout(() => { try { pan.disconnect(); } catch {} }, 1350);
     } else {
       // Distant piazza dove / pigeon coo or light double-chirp
       const pan = ctx.createStereoPanner();
@@ -676,8 +738,10 @@ export class FlorenceAmbience {
           g.gain.linearRampToValueAtTime(Math.max(0.0003, 0.024 * moodScale), tc + 0.045);
           g.gain.exponentialRampToValueAtTime(0.0001, tc + d);
           o.connect(g); g.connect(pan);
+          o.onended = () => { try { o.disconnect(); g.disconnect(); } catch {} };
           o.start(tc); o.stop(tc + d + 0.03);
         }
+        setTimeout(() => { try { pan.disconnect(); } catch {} }, 650);
       } else {
         for (let i = 0; i < 2; i++) {
           const tc = t0 + i * 0.12;
@@ -690,8 +754,10 @@ export class FlorenceAmbience {
           g.gain.linearRampToValueAtTime(Math.max(0.0003, 0.022 * moodScale), tc + 0.014);
           g.gain.exponentialRampToValueAtTime(0.0001, tc + 0.085);
           o.connect(g); g.connect(pan);
+          o.onended = () => { try { o.disconnect(); g.disconnect(); } catch {} };
           o.start(tc); o.stop(tc + 0.10);
         }
+        setTimeout(() => { try { pan.disconnect(); } catch {} }, 380);
       }
     }
   }
@@ -700,16 +766,24 @@ export class FlorenceAmbience {
     this.mood = mood;
     const now = this.ctx.currentTime;
 
-    // 1. Distance-attenuated Arno River murmur
+    // 1–2. Throttle & dirty-check continuous AudioParam updates (prevents 60 Hz event queue bloat!)
     const prox = Math.pow(clamp(1 - Math.max(0, arnoDist - 5) / 50, 0, 1), 1.7);
     this.riverProx = prox;
-    if (this.arnoGain) {
-      this.arnoGain.gain.setTargetAtTime(0.004 + 0.135 * prox, now, 0.15);
-    }
-
-    // 2. Soft winter breeze in 'snow' mood
-    if (this.windGain) {
-      this.windGain.gain.setTargetAtTime(mood === 'snow' ? 0.048 : 0.0001, now, 0.35);
+    this._paramAccum += dt;
+    if (this._paramAccum >= 0.12) {
+      this._paramAccum = 0;
+      const arnoTarget = 0.004 + 0.135 * prox;
+      if (this.arnoGain && Math.abs(arnoTarget - this._lastArnoTarget) > 0.0015) {
+        this._lastArnoTarget = arnoTarget;
+        this.arnoGain.gain.cancelScheduledValues(now);
+        this.arnoGain.gain.setTargetAtTime(arnoTarget, now, 0.15);
+      }
+      const windTarget = mood === 'snow' ? 0.048 : 0.0001;
+      if (this.windGain && Math.abs(windTarget - this._lastWindTarget) > 0.0015) {
+        this._lastWindTarget = windTarget;
+        this.windGain.gain.cancelScheduledValues(now);
+        this.windGain.gain.setTargetAtTime(windTarget, now, 0.35);
+      }
     }
 
     // 3. Nearest Renaioli wooden boat distance & stereo-panned oar water swishes

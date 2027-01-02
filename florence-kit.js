@@ -1476,6 +1476,143 @@ export function buildStreetSign({ paper, name, seed = 1 }) {
   return g;
 }
 
+/**
+ * Florentine directional arrow signpost with 1 or 2 stacked chevron plaques.
+ * Both front (+Z) and back (-Z) faces are printed upright left-to-right so Chinese/Italian labels
+ * remain legible from every angle while arrows always point into the physical 3D chevron tip.
+ */
+export function buildDirectionSign({ paper, blades = [], seed = 1 }) {
+  const w = 3.65, h = 0.80, tip = 0.44;
+  const postH = 3.05;
+  const g = new THREE.Group();
+
+  // Slender crossed dark-iron Florentine post + decorative finial
+  // Keep postCard2 slightly narrower (0.07m) than the blade thickness (0.13m) so it never pokes through the printed text!
+  const postPts = P2.shape.rect(0.14, postH);
+  const postCard = makeCard(postPts, {
+    paper, seed, thickness: 0.06, edgeWidth: 0.02, back: 'mirror', pxPerUnit: 24, effects: 0,
+    paint: (P) => { P.fill('#3d3832'); },
+    folds: ['bottom'],
+  });
+  const postPts2 = P2.shape.rect(0.07, postH);
+  const postCard2 = makeCard(postPts2, {
+    paper, seed: seed + 1, thickness: 0.06, edgeWidth: 0.02, back: 'mirror', pxPerUnit: 24, effects: 0,
+    paint: (P) => { P.fill('#3d3832'); },
+    folds: ['bottom'],
+  });
+  postCard2.rotation.y = Math.PI / 2;
+  const finialPts = P2.shape.rect(0.24, 0.16);
+  const finial = makeCard(finialPts, {
+    paper, seed: seed + 2, thickness: 0.10, edgeWidth: 0.02, back: 'mirror', pxPerUnit: 24, effects: 0,
+    paint: (P) => { P.fill('#5a4636'); },
+  });
+  finial.position.set(0, postH + 0.08, 0);
+
+  // Pointed right-facing chevron polygon in local XY space (tip at +w/2)
+  const pts = [[-w / 2, 0], [w / 2 - tip, 0], [w / 2, h / 2], [w / 2 - tip, h], [-w / 2, h]];
+  const CJK_FONT = '"PingFang SC", "Noto Sans SC", "Hiragino Sans GB", "Microsoft YaHei", Georgia, sans-serif';
+
+  const makeBladePainter = (label, sub, tipRight) => (P) => {
+    const { box, g: gg } = P;
+    const tx = tipRight ? (w / 2 - tip) : (-w / 2 + tip);
+    const trace = (inset) => {
+      gg.beginPath();
+      if (tipRight) {
+        gg.moveTo(box.x0 + inset, box.y0 + inset);
+        gg.lineTo(tx - inset * 0.4, box.y0 + inset);
+        gg.lineTo(box.x1 - inset * 1.15, (box.y0 + box.y1) / 2);
+        gg.lineTo(tx - inset * 0.4, box.y1 - inset);
+        gg.lineTo(box.x0 + inset, box.y1 - inset);
+      } else {
+        gg.moveTo(box.x1 - inset, box.y0 + inset);
+        gg.lineTo(tx + inset * 0.4, box.y0 + inset);
+        gg.lineTo(box.x0 + inset * 1.15, (box.y0 + box.y1) / 2);
+        gg.lineTo(tx + inset * 0.4, box.y1 - inset);
+        gg.lineTo(box.x1 - inset, box.y1 - inset);
+      }
+      gg.closePath();
+    };
+    P.fill('#faf2e1');
+    // Terracotta-crimson outer border & warm gold inner hairline
+    trace(0.055);
+    gg.strokeStyle = '#8e3d28';
+    gg.lineWidth = 0.065;
+    gg.stroke();
+    trace(0.115);
+    gg.strokeStyle = '#c5964a';
+    gg.lineWidth = 0.022;
+    gg.stroke();
+
+    // Upright text (canvas Y is flipped in printCard -> flip vertically!)
+    gg.save();
+    gg.translate((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2);
+    gg.scale(1, -1);
+    gg.textBaseline = 'middle';
+
+    const arrowX = tipRight ? (w / 2 - tip - 0.16) : (-w / 2 + tip + 0.16);
+    gg.fillStyle = '#9c3e26';
+    gg.textAlign = 'center';
+    gg.font = `700 0.44px ${CJK_FONT}`;
+    gg.fillText(tipRight ? '→' : '←', arrowX, 0.01);
+
+    const textCx = tipRight ? -0.34 : 0.34;
+    const maxTextW = w - tip - 0.96;
+    gg.fillStyle = '#2a1c12';
+    gg.textAlign = 'center';
+    gg.font = `700 0.27px ${CJK_FONT}`;
+    gg.fillText(String(label || ''), textCx, sub ? -0.105 : 0.0, maxTextW);
+    if (sub) {
+      gg.fillStyle = '#6c4f38';
+      gg.font = 'italic 600 0.155px Georgia, "Times New Roman", serif';
+      gg.fillText(String(sub), textCx, 0.165, maxTextW);
+    }
+    gg.restore();
+  };
+
+  const bladeList = blades.length ? blades.slice(0, 2) : [{ label: '老桥', sub: 'Ponte Vecchio', dir: 1 }];
+  const ys = bladeList.length >= 2 ? [postH - 0.56, postH - 1.46] : [postH - 0.60];
+  let topBladeY = ys[0];
+  let topBladeYaw = 0;
+
+  bladeList.forEach((b, i) => {
+    const dir = b.dir === -1 ? -1 : 1;
+    const bladeYaw = typeof b.yawOff === 'number' ? b.yawOff : (dir === -1 ? Math.PI : 0);
+    const blade = makeCard(pts, {
+      paper, seed: seed + 10 + i * 3, thickness: 0.13, edgeWidth: 0.03, pxPerUnit: 64, effects: 0,
+      paint: makeBladePainter(b.label, b.sub || '', true),
+      back: makeBladePainter(b.label, b.sub || '', false),
+      backRes: 1,
+    });
+    blade.position.set(0, ys[i], 0);
+    blade.rotation.y = bladeYaw;
+    if (ys[i] >= topBladeY) {
+      topBladeY = ys[i];
+      topBladeYaw = bladeYaw;
+    }
+    g.add(blade);
+  });
+
+  // Fluffy snow cap perched on top of the uppermost blade (aligned to its yaw!)
+  const signSnowWrap = new THREE.Group();
+  signSnowWrap.rotation.y = topBladeYaw;
+  g.add(signSnowWrap);
+  addSnowCap(signSnowWrap, w - tip * 0.7, 0.15, 0.18, 0, topBladeY + h + 0.05, 0);
+
+  g.add(postCard, postCard2, finial);
+  g.userData.follow = (p) => {
+    const k = Math.max(0, p);
+    const e = sm5(0.0, 0.88, k);
+    const over = k > 1 ? (k - 1) : 0;
+    postCard2.visible = e > 0.03;
+    postCard2.rotation.y = (Math.PI / 2) * e;
+    signSnowWrap.visible = e > 0.55;
+    g.position.y = 0.05 * (1 - e);
+    g.rotation.x = -(Math.PI / 2) * (1 - e) + over * 0.16;
+  };
+  g.userData.follow(0);
+  return g;
+}
+
 // ---- Authentic Florentine Wrought-Iron Streetlamps & Wall Sconce Lanterns (Photos 1-3!) ---------------
 export function createWallLampPiece(paper, seed = 3100) {
   const D = P2.draw2;

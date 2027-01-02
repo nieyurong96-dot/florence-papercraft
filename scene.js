@@ -8,15 +8,15 @@
 // - WASD 360° camera rotation & pitch tilt + Arrow-key strict street-only walking (never enters buildings)
 import * as P2 from 'papercraft/lib/paperkit-2d.js';
 import { createLife } from 'papercraft/lib/paper-life.js';
-import { CanonViolinGuitarPlayer, FlorenceAmbience } from './florence-audio.js?v=53';
-import { createHarness, MOODS } from './harness.js?v=19';
+import { CanonViolinGuitarPlayer, FlorenceAmbience } from './florence-audio.js?v=54';
+import { createHarness, MOODS } from './harness.js?v=21';
 import {
   PAL, CHARACTER_ROSTER, createMaterialPool, buildOrigamiHouse, createTreeLibrary, createStreetLampLibrary,
   buildCharacterDoll, buildPonteVecchio, buildPalazzoVecchio,
-  buildLoggiaDeiLanzi, buildNeptuneFountain, buildCosimoStatue, buildStreetSign,
+  buildLoggiaDeiLanzi, buildNeptuneFountain, buildCosimoStatue, buildStreetSign, buildDirectionSign,
   buildRiversideCafe, buildRiversideParapet, buildArnoBoat, buildTrattoriaStorefront, buildNpcDoll,
   addSnowCap,
-} from './florence-kit.js?v=52';
+} from './florence-kit.js?v=55';
 
 if (new URLSearchParams(location.search).has('shot')) document.body.classList.add('shot-mode');
 const DATA = await fetch('./data/florence-scene.json?v=10').then((r) => r.json());
@@ -34,6 +34,15 @@ const PV_YAW = Math.atan2(-PV_DX, -PV_DZ);
 
 const HERO_START = [-71.0, 66.2];       // Oltrarno south approach to Ponte Vecchio
 const SIGNORIA_SPOT = [32.5, -34.0];    // Open center of Piazza della Signoria
+const CAFE_ORIGIN = [-69.23, 5.98];     // Real OSM facade midpoint of w495057083 (22 Lungarno degli Acciaiuoli)
+const CAFE_YAW = Math.atan2(-0.405, 0.914); // Local +z faces Arno River, local +x faces Ponte Vecchio!
+const cafeCos = Math.cos(CAFE_YAW), cafeSin = Math.sin(CAFE_YAW);
+const cafeWorld = (lx, lz) => [
+  CAFE_ORIGIN[0] + lx * cafeCos + lz * cafeSin,
+  CAFE_ORIGIN[1] - lx * cafeSin + lz * cafeCos,
+];
+const CAFE_SPOT = cafeWorld(0.6, 3.25);
+
 // Continuous real-street scenic route: Ponte Vecchio North -> Via Por Santa Maria -> Via Vacchereccia -> Piazza della Signoria
 const SCENIC_ROUTE = [
   PV_NORTH,
@@ -44,6 +53,15 @@ const SCENIC_ROUTE = [
   [0.5, -33.8],
   [14.1, -29.8],
   SIGNORIA_SPOT,
+];
+// Continuous riverside dashed route: Ponte Vecchio North -> Lungarno degli Acciaiuoli -> Riverside Café
+const CAFE_ROUTE = [
+  PV_NORTH,
+  [-49.5, 19.6],
+  [-52.5, 17.6],
+  [-57.5, 14.9],
+  [-62.5, 12.2],
+  CAFE_SPOT,
 ];
 
 function distToPolyline(x, z, pts) {
@@ -57,7 +75,8 @@ function distToPolyline(x, z, pts) {
   }
   return best;
 }
-const onScenicPromenade = (x, z, halfW = 1.45) => distToPolyline(x, z, SCENIC_ROUTE) <= halfW;
+const onScenicPromenade = (x, z, halfW = 1.45) =>
+  distToPolyline(x, z, SCENIC_ROUTE) <= halfW || distToPolyline(x, z, CAFE_ROUTE) <= halfW;
 
 const FLORENCE_MOODS = {
   ...MOODS,
@@ -101,6 +120,7 @@ const H = createHarness({
   stock: PAL.page,
   heroHeight: 2.35,
   walk: { step: 0.75, radius: 0.25 },
+  walkSpeed: 3.1,
   lockCenter: true,
   mobile: isMobile,
   view: { yaw: -165, pitch: 34, dist: isMobile ? 48 : 44, fov: 27, closer: 1.22, target: [SIGNORIA_SPOT[0], 1.22, SIGNORIA_SPOT[1]], follow: [0, 0] },
@@ -278,20 +298,24 @@ H.printGround(({ g, ppu, X, Z, rnd: grnd, washes, torn, water }) => {
   for (const p of DATA.paths || []) if (p[0]) drawPavedArea(p[0], PAL.paving, 0.26, 1.5, 1.05);
   for (const r of DATA.roads || []) if (r[0]) drawPavedArea(r[0], PAL.road, 0.24, 2.0, 1.35);
 
-  // Subtle golden pietra-forte scenic walkway highlight connecting Ponte Vecchio -> Via Por Santa Maria -> Via Vacchereccia -> Piazza della Signoria
-  g.save();
-  g.lineCap = 'round'; g.lineJoin = 'round';
-  g.beginPath();
-  SCENIC_ROUTE.forEach(([x, z], i) => (i ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z))));
-  g.strokeStyle = P2.rgba('#e9dcc2', 0.82);
-  g.lineWidth = 2.6 * ppu;
-  g.stroke();
-  g.strokeStyle = P2.rgba('#b58952', 0.45);
-  g.lineWidth = 0.28 * ppu;
-  g.setLineDash([0.75 * ppu, 0.65 * ppu]);
-  g.stroke();
-  g.setLineDash([]);
-  g.restore();
+  // Golden pietra-forte scenic walkway highlights: Ponte Vecchio <-> Piazza della Signoria & Ponte Vecchio <-> Riverside Café
+  const drawGuidedRoute = (pts) => {
+    g.save();
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    g.beginPath();
+    pts.forEach(([x, z], i) => (i ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z))));
+    g.strokeStyle = P2.rgba('#e9dcc2', 0.82);
+    g.lineWidth = 2.6 * ppu;
+    g.stroke();
+    g.strokeStyle = P2.rgba('#92622e', 0.68);
+    g.lineWidth = 0.34 * ppu;
+    g.setLineDash([0.85 * ppu, 0.65 * ppu]);
+    g.stroke();
+    g.setLineDash([]);
+    g.restore();
+  };
+  drawGuidedRoute(SCENIC_ROUTE);
+  drawGuidedRoute(CAFE_ROUTE);
 
   // Arno River
   if (DATA.water && DATA.water[0] && DATA.water[0][0]) {
@@ -830,15 +854,49 @@ if (!flags.TEST) {
     return true;
   };
 
+  const placeDirectionSign = (x, z, yaw, blades, seed) => {
+    if (Math.abs(x) > 95 || Math.abs(z) > 95) return false;
+    if (inRiver(x, z) || inAnyBuilding(x, z, 0.3)) return false;
+    const node = buildDirectionSign({ paper: H.paper, blades, seed });
+    const h = H.popup(null, null, {
+      node, height: 3.6, x, z, yaw, self: true,
+    });
+    revealItems.push({ h, x, z, isBridgeDeck: false, target: 0, flipT: -9, jit: (rnd() - 0.5) * 0.05 });
+    placedSigns.push([x, z]);
+    return true;
+  };
+
   // Key landmark piazza & bridge signs first (guaranteed visible!)
   tryPlaceSign('Ponte Vecchio', PV_SOUTH[0] - 2.6, PV_SOUTH[1] + 2.8, PV_YAW);
   tryPlaceSign('Piazza della Signoria', 26.5, -31.5, -0.35);
   tryPlaceSign('Piazzale degli Uffizi', 26.0, 14.0, 0.25);
   tryPlaceSign('Via Por Santa Maria', -36.5, 4.5, 0.3);
-  tryPlaceSign('Via Vacchereccia -> Signoria', -11.5, -36.5, -0.2);
   tryPlaceSign("Via de' Guicciardini", -74.5, 71.0, 0.45);
-  tryPlaceSign('Lungarno degli Acciaioli', -62.0, 14.0, -0.45);
+  tryPlaceSign('Lungarno degli Acciaioli', -78.5, 4.5, -0.45);
   tryPlaceSign('Lungarno degli Archibusieri', -10.5, 41.0, -0.45);
+
+  // Bidirectional Florentine arrow signposts:
+  // 1) Ponte Vecchio north turnoff (Ponte Vecchio <-> Riverside Café) — single clean post!
+  const LUNGARNO_YAW = Math.atan2(-(PV_NORTH[1] - CAFE_SPOT[1]), PV_NORTH[0] - CAFE_SPOT[0]);
+  placeDirectionSign(-48.6, 19.2, LUNGARNO_YAW, [
+    { label: '河边咖啡厅', sub: 'Café Lungarno', dir: -1 },
+    { label: '老桥', sub: 'Ponte Vecchio', dir: 1 },
+  ], 2201);
+
+  // 2) Corner bend between Via Por Santa Maria & Via Vacchereccia (L-corner pointing along both streets!)
+  const CORNER_TO_SIG = Math.atan2(-(-33.8 - -37.8), 0.5 - -13.0);
+  const CORNER_TO_PV = Math.atan2(-(-21.2 - -37.8), -23.5 - -13.0);
+  placeDirectionSign(-13.0, -37.8, CORNER_TO_SIG, [
+    { label: '领主广场', sub: 'Piazza della Signoria', yawOff: 0 },
+    { label: '老桥', sub: 'Ponte Vecchio', yawOff: CORNER_TO_PV - CORNER_TO_SIG },
+  ], 2221);
+
+  // 3) Piazza della Signoria entrance into Via Vacchereccia (Piazza della Signoria <-> Ponte Vecchio)
+  const ALLEY_TO_SIG = Math.atan2(-(-29.8 - -33.8), 14.1 - 0.5);
+  placeDirectionSign(16.5, -32.0, ALLEY_TO_SIG, [
+    { label: '老桥', sub: 'Ponte Vecchio', dir: -1 },
+    { label: '领主广场', sub: 'Piazza della Signoria', dir: 1 },
+  ], 2241);
 
   // Automatically place a marble signpost on EVERY other named OSM street inside the 480m map
   const seenStreets = new Set([
@@ -972,7 +1030,7 @@ const hero = H.popup(null, null, {
 H.setHero(hero, {
   stride: (w, g) => activeDoll?.userData.stride?.(w, g),
   turn: 'yaw',
-  step: 0.88,
+  step: 1.12,
   surface: () => {
     const surf = targetMood === 'snow' ? 'snow' : 'stone';
     window.__florenceLastSurface = surf;
@@ -1001,18 +1059,24 @@ if (!flags.TEST) {
   H.onRestart(() => life.reset(H.target));
 }
 
-// ---- 10. Papercraft Pop-Up Book Reveal Wave & Behind-Hero Fold-Back (Wider Radius + Full Signoria Square!) -
-const R = 26;            // generous pop-up bubble ahead of the traveler
-const BIAS = 0.36 * R;   // bubble centered ahead of walking direction
-const NEAR = 16.5;       // surrounding neighborhood stands up comfortably around traveler
-const BEHIND = 13.0;     // behind-hero fold-back distance (smoothly folds flat onto the page)
-const OUT = 30.0;        // fold back once outside the bubble
-const ROPE = 1.2;
-const REFLIP = 11.0;
+// ---- 10. Papercraft Pop-Up Book Reveal Wave & Behind-Hero Fold-Back (Compact Street Bubble + Full Signoria Square!) -
+const R = 13.5;          // compact street pop-up bubble ahead of the traveler
+const BIAS = 0.34 * R;   // bubble centered slightly ahead of walking direction
+const NEAR = 9.0;        // immediate flanking facades rise around the traveler
+const BEHIND = 7.2;      // folds neatly back right behind the traveler
+const OUT = 15.5;        // fold flat once outside the compact street bubble
+const ROPE = 1.0;
+const REFLIP = 6.5;
 
-// Piazza della Signoria panoramic unfold zone: when traveler enters the square, ALL surrounding buildings rise!
+// Landmark panoramic unfold zones: entering Signoria, Ponte Vecchio, or Riverside Café
+// automatically unfolds the surrounding landmark neighborhood; walking along regular streets tightens to the compact bubble!
 const inSignoriaPlaza = (x, z) => x > 8 && x < 68 && z < -4 && z > -66;
-const isSignoriaRim = (x, z) => x > 2 && x < 86 && z < 6 && z > -72;
+const isSignoriaRim = (x, z) => x > 0 && x < 88 && z < 8 && z > -74;
+const inBridgeZone = (x, z) => onPonteVecchioCorridor(x, z, 11, 10);
+const isBridgeRim = (x, z, fx, fz) =>
+  Math.hypot(x - PV_CENTER[0], z - PV_CENTER[1]) < 36 || Math.hypot(x - fx, z - fz) < 25;
+const inCafeZone = (x, z) => Math.hypot(x - CAFE_SPOT[0], z - CAFE_SPOT[1]) < 11.5;
+const isCafeRim = (x, z) => Math.hypot(x - CAFE_SPOT[0], z - CAFE_SPOT[1]) < 26;
 
 const anchor = { x: SIGNORIA_SPOT[0], z: SIGNORIA_SPOT[1] };
 const head = { x: 0.85, z: 0.5 };
@@ -1080,8 +1144,10 @@ function stepReveal(time, dt) {
   const hl = Math.hypot(head.x, head.z) || 1;
   const ux = head.x / hl, uz = head.z / hl;
   const ax = anchor.x + ux * BIAS, az = anchor.z + uz * BIAS;
-  const nearBridgeDeck = onPonteVecchioCorridor(fx, fz, 10, 12) || Math.hypot(fx - PV_CENTER[0], fz - PV_CENTER[1]) < 30;
+  const nearBridgeDeck = onPonteVecchioCorridor(fx, fz, 11, 10);
   const atSignoria = inSignoriaPlaza(fx, fz);
+  const atBridge = inBridgeZone(fx, fz);
+  const atCafe = inCafeZone(fx, fz);
 
   for (const it of revealItems) {
     const dT = Math.hypot(it.x - fx, it.z - fz);
@@ -1089,13 +1155,17 @@ function stepReveal(time, dt) {
     const back = -((it.x - fx) * ux + (it.z - fz) * uz);
 
     let want = it.target;
-    if (it.isBridgeDeck && nearBridgeDeck) {
+    if (it.isBridgeDeck && (nearBridgeDeck || atBridge)) {
       want = 1;
     } else if (atSignoria && isSignoriaRim(it.x, it.z)) {
       want = 1;
+    } else if (atBridge && isBridgeRim(it.x, it.z, fx, fz)) {
+      want = 1;
+    } else if (atCafe && isCafeRim(it.x, it.z)) {
+      want = 1;
     } else if ((dF < R || dT < NEAR) && back < BEHIND) {
       want = 1;
-    } else if (back > BEHIND + 1.8 || (dT > OUT && dF >= R + 3.0)) {
+    } else if (back > BEHIND + 1.8 || (dT > OUT && dF >= R + 2.5)) {
       want = 0;
     }
 
@@ -1265,14 +1335,7 @@ if (joyPadEl && joyBaseEl && joyKnobEl) {
 }
 
 // ---- 12b. Riverside Café Terrace (22 Lungarno degli Acciaiuoli) & Living Fixed-Route Florentine NPCs ---
-const CAFE_ORIGIN = [-69.23, 5.98]; // Real OSM facade midpoint of w495057083 (22 Lungarno degli Acciaiuoli)
-const CAFE_YAW = Math.atan2(-0.405, 0.914); // Local +z faces Arno River, local +x faces Ponte Vecchio!
-const cafeCos = Math.cos(CAFE_YAW), cafeSin = Math.sin(CAFE_YAW);
-const cafeWorld = (lx, lz) => [
-  CAFE_ORIGIN[0] + lx * cafeCos + lz * cafeSin,
-  CAFE_ORIGIN[1] - lx * cafeSin + lz * cafeCos,
-];
-const CAFE_SPOT = cafeWorld(0.6, 3.25);
+// (CAFE_ORIGIN, CAFE_YAW, cafeCos, cafeSin, cafeWorld & CAFE_SPOT are defined near the top for CAFE_ROUTE)
 
 // 1. Riverside Café Terrace + Trattoria Menu Stand (pop up smoothly with the surrounding buildings!)
 {
@@ -1631,6 +1694,7 @@ document.addEventListener('visibilitychange', () => {
     ambience.setMuted(true);
     H.setSoundMuted?.(true);
   } else {
+    if (audioStarted) H.unlockSound?.();
     applyAudioState();
   }
 });
@@ -1658,6 +1722,8 @@ window.__florenceAudio = {
     ambience: ambience.getDebugState(),
     musicRunning: canonPlayer.running,
     track: 'canon-violin-guitar',
+    liveVoices: canonPlayer._live.size,
+    barsScheduled: canonPlayer.barsScheduled,
   }),
 };
 
@@ -1753,11 +1819,11 @@ if (btnFold && btnFull) {
   btnFold.addEventListener('click', () => {
     foldBackEnabled = true;
     btnFold.classList.add('active'); btnFull.classList.remove('active');
-    hasMovedOnce = false;
-    for (const it of revealItems) {
-      it.target = 0; it.flipT = -9;
-      H.fold(it.h, false, 0);
-    }
+    anchor.x = hero.group.position.x;
+    anchor.z = hero.group.position.z;
+    hasMovedOnce = true;
+    firstReveal = true;
+    for (const it of revealItems) it.flipT = -9;
   });
   btnFull.addEventListener('click', () => {
     foldBackEnabled = false;
@@ -1800,7 +1866,7 @@ const applyMoodFX = (sunsetAmt, snowAmt) => {
   }
   if (sunsetGlowEl) sunsetGlowEl.style.opacity = String((sunsetAmt * 0.68).toFixed(3));
   if (snowGroundMat) {
-    snowGroundMat.opacity = 0.80 * snowAmt;
+    snowGroundMat.opacity = 0.72 * snowAmt;
     snowGroundMat.visible = snowAmt > 0.01;
   }
   if (snowGroundMesh) snowGroundMesh.visible = snowAmt > 0.01;
