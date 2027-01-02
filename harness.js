@@ -14,7 +14,7 @@
 // and map "papercraft/" in your page's import map to the folder that holds lib/ (the template's index.html maps it to ../../).
 import * as THREE from 'three';
 import * as P2 from 'papercraft/lib/paperkit-2d.js';
-import { paperTextures, paperMaterial, makeCard, crossCard, WalkField, fitShadow, hinge, paperLights, enableSoftShadows, PaperPost, PAPER_LIGHT, setPrintScale, cardClips } from 'papercraft/lib/paperkit-3d.js';
+import { paperTextures, paperMaterial, makeCard, crossCard, WalkField, fitShadow, hinge, paperLights, enableSoftShadows, PaperPost, PAPER_LIGHT, setPrintScale, cardClips } from 'papercraft/lib/paperkit-3d.js?v=3';
 import { PaperSound, FLAP, hashSeed, renderOffline, encodeWav16 } from 'papercraft/lib/paper-sound.js?v=2';
 import { windSway } from 'papercraft/lib/paper-motion.js';
 
@@ -88,7 +88,8 @@ export const MOODS = {
  */
 export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, ground = '#d9d2c2', view: view0 = {}, testView = { dist: 38, target: [3, 1.5, -6] },
   heroHeight = 3.6, light = {}, lens = {}, walk: walkOpts = { step: 0.75, radius: 0.6 }, moods = MOODS, play = false, focus = null, mood = null, stock = '#f7f0e2', walkArea = null, camBox = null,
-  size = null, aspect = null, subject = null, rotate = false, autoOpen = true, flapVoicing = null, roam = false, crossTurn = 24 } = {}) {
+  size = null, aspect = null, subject = null, rotate = false, autoOpen = true, flapVoicing = null, roam = false, crossTurn = 24, lockCenter = false, mobile = null } = {}) {
+  const isMobile = mobile ?? (matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) <= 720);
   const T0 = performance.now();
   // print costs by the scene line that asked for them: __papercraft.printStats() (and a console line when the build is
   // slow) says which pieces to print smaller (popup res), share (one print, many cards) or cut
@@ -135,7 +136,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
   const ASPECT = (() => { const p = pair(Q.get('aspect') ?? aspect, /^([\d.]+)\s*[:x/]\s*([\d.]+)$/i); return p ? p[0] / p[1] : typeof aspect === 'number' ? aspect : null; })();
   function frameBox() {   // drawing size (CSS px; times pr = device px), its size on screen (cw x ch) and pixel ratio
     if (SIZE) { const k = Math.min(1, innerWidth / SIZE[0], innerHeight / SIZE[1]); return { w: SIZE[0], h: SIZE[1], cw: SIZE[0] * k, ch: SIZE[1] * k, pr: SS }; }
-    const pr = Math.min(3, Math.min(devicePixelRatio, 2) * SS);
+    const pr = isMobile ? Math.min(2.0, Math.min(devicePixelRatio, 1.5) * SS) : Math.min(2.5, Math.min(devicePixelRatio, 1.75) * SS);
     if (ASPECT) { const cw = Math.min(innerWidth, innerHeight * ASPECT), ch = cw / ASPECT; return { w: Math.round(cw), h: Math.round(ch), cw, ch, pr }; }
     return { w: innerWidth, h: innerHeight, cw: innerWidth, ch: innerHeight, pr };
   }
@@ -184,7 +185,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
   };
   function aimed(L) {    // the authored target, swung toward the subject as far as this frame shape needs
     const t = new THREE.Vector3(...(flags.TEST ? testView.target : (view0.target || [2, 1.5, -6])));
-    if (!subj || flags.TEST) return t;
+    if (lockCenter || !subj || flags.TEST) return t;
     const [rx, rz] = yawR(), side = (subj[0] - t.x) * rx + (subj[subj.length - 1] - t.z) * rz, k = side * (1 - L.lat);
     t.set(t.x + rx * k, t.y, t.z + rz * k);
     return L.aspect < 1 ? lifted(L, new THREE.Vector3(subj[0], subj.length > 2 ? subj[1] : 1.8, subj[subj.length - 1]), t) : t;
@@ -484,7 +485,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
   /** A group whose printed panes glow (P.glow): subtle by day, warm lit at dusk and night. */
   const glowing = (group) => { glowers.push(group); group.traverse((o) => o.userData.setGlow?.(0.12)); };
 
-  const H = { THREE, P2, flags, renderer, scene, camera, paper, view, target, walk, hinges, spots, bounds, frame, heroHeight, groundAt, stack, dome,
+  const H = { THREE, P2, flags, renderer, scene, camera, paper, view, target, walk, hinges, spots, bounds, frame, heroHeight, groundAt, stack, dome, isMobile,
     printGround, popup, printed, cardOpts, inFrame, inReach, walkArea, sharpAt, lamp, glowing, hero: null, heroStride: null, stepHooks: [], onStep: (fn) => H.stepHooks.push(fn), restartHooks: [], onRestart: (fn) => H.restartHooks.push(fn), heroTurn: 'yaw',
     setHero: (h, { stride = null, turn = 'yaw', step = null, surface = null, steps = true } = {}) => { H.hero = h; H.heroStride = stride; H.heroTurn = turn; H.heroStep = step || heroHeight / 3; H.heroSurface = surface; H.heroSteps = steps; },
     cameraController: null, setCameraController: (fn) => { H.cameraController = fn; },
@@ -504,9 +505,16 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
     // camera sees them (a key from behind the camera hides every shadow)
     const lights = paperLights(scene, L);
     PAPER_LIGHT.leak.value.set(L.leak);      // the world's shadow colour (light.leak), more saturated than the ground, never grey (default: a warm ground's day amber; other light: assets/lights.json)
-    enableSoftShadows(lights.key, { softness: L.softness, maxPenumbra: L.maxPenumbra });
-    const post = new PaperPost(renderer, scene, camera, { haze: '#d8bf8e', hazeStart: 34, hazeEnd: 95, hazeAmount: 0.3, focusBand: 0.3, ramp: 0.3, maxBlur: 18,
-      tint: [1.03, 0.985, 0.98], saturation: 0.96, greenDesat: 0.3, exposure: 0.82, contrast: 1.18, vignette: 0.03, ...lens });
+    enableSoftShadows(lights.key, {
+      softness: L.softness, maxPenumbra: L.maxPenumbra,
+      blockerSamples: light.blockerSamples ?? (isMobile ? 6 : 8),
+      filterSamples: light.filterSamples ?? (isMobile ? 8 : 12),
+    });
+    const post = new PaperPost(renderer, scene, camera, {
+      samples: isMobile ? 0 : 2, dofScale: 0.5, taps: isMobile ? 14 : 18,
+      haze: '#d8bf8e', hazeStart: 34, hazeEnd: 95, hazeAmount: 0.3, focusBand: 0.3, ramp: 0.3, maxBlur: 18,
+      tint: [1.03, 0.985, 0.98], saturation: 0.96, greenDesat: 0.3, exposure: 0.82, contrast: 1.18, vignette: 0.03, ...lens,
+    });
     // Moods, and light that changes over time. H.mixMood(a, b = a, k = 0) applies mood a blended k (0..1) of the way to
     // mood b: names in `moods`, 'day' (the light this world was built with) or mood objects { key, ki, dir, fill, fi,
     // sky, skyG, si, leak, wrap, glow, lamp, post: { ...lens and grade keys } }; a key a mood leaves out takes the day
@@ -516,6 +524,36 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
     const DAY = { key: L.key, ki: L.keyIntensity, dir: L.keyDir, fill: L.fill, fi: L.fillIntensity, sky: L.sky, skyG: L.ground, si: L.skyIntensity, leak: L.leak,
       wrap: PAPER_LIGHT.wrap.value, glow: 0.12, lamp: 0, post: {} };
     const post0 = { ...post.o, tint: [...post.o.tint] }, postTouched = new Set(), lampLights = [];
+    const MAX_LAMPS = isMobile ? 5 : 8;
+    let lampLevel = 0;
+    const lastLampPos = new THREE.Vector3(1e9, 0, 1e9);
+    const _lampRank = [];
+    function updateLampPool() {
+      if (!lampLights.length) return;
+      if (lampLevel <= 0.005 || !lamps.length) {
+        for (const P of lampLights) P.intensity = 0;
+        return;
+      }
+      _lampRank.length = 0;
+      for (let i = 0; i < lamps.length; i++) {
+        const l = lamps[i];
+        const d2 = (l[0] - target.x) ** 2 + (l[2] - target.z) ** 2;
+        _lampRank.push([d2, i]);
+      }
+      _lampRank.sort((a, b) => a[0] - b[0]);
+      for (let j = 0; j < lampLights.length; j++) {
+        const P = lampLights[j];
+        if (j >= _lampRank.length) { P.intensity = 0; continue; }
+        const [d2, idx] = _lampRank[j];
+        const [x, y, z, kk, d] = lamps[idx];
+        const dist = Math.sqrt(d2);
+        const fade = dist <= 36 ? 1 : (dist >= 48 ? 0 : 1 - (dist - 36) / 12);
+        P.position.set(x, y, z);
+        P.distance = d;
+        P.intensity = lampLevel * kk * fade;
+      }
+      lastLampPos.copy(target);
+    }
     const _ma = new THREE.Color(), _mb = new THREE.Color(), _mc = new THREE.Color(), _da = new THREE.Vector3(), _db = new THREE.Vector3();
     const mixCol = (out, a, b, k) => { _ma.set(a); _mb.set(b); return out.copy(_ma).lerp(_mb, k); };
     const moodOf = (m) => {
@@ -540,11 +578,15 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
         for (const fn of glowSet) fn(glow);
         glowNow = glow;
       }
-      if (!diag && (A.lamp > 0 || B.lamp > 0)) for (let i = lampLights.length; i < lamps.length; i++) {   // made once, dark: the light count then stays fixed
-        const [x, y, z, kk, d] = lamps[i], P = new THREE.PointLight('#ffb070', 0, d, 1.0);
-        P.position.set(x, y, z); P.userData.k = kk; scene.add(P); lampLights.push(P);
+      lampLevel = lamp;
+      if (!diag && (A.lamp > 0 || B.lamp > 0) && lampLights.length < Math.min(lamps.length, MAX_LAMPS)) {
+        const want = Math.min(lamps.length, MAX_LAMPS);
+        for (let i = lampLights.length; i < want; i++) {
+          const P = new THREE.PointLight('#ffb070', 0, 12, 1.0);
+          scene.add(P); lampLights.push(P);
+        }
       }
-      for (const P of lampLights) P.intensity = lamp * P.userData.k;
+      updateLampPool();
       for (const key of new Set([...Object.keys(A.post || {}), ...Object.keys(B.post || {}), ...postTouched])) {
         const va = A.post?.[key] ?? post0[key], vb = B.post?.[key] ?? post0[key];
         post.o[key] = typeof va === 'number' ? lerp(va, vb, k) : Array.isArray(va) ? va.map((v, i) => lerp(v, vb[i], k))
@@ -868,6 +910,11 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
       for (let i = 0; i < ln; i++) { leanV += (LEAN_W * LEAN_W * (leanTo - lean) - 2 * LEAN_Z * LEAN_W * leanV) * lh; lean += leanV * lh; }
       H.heroStride?.(walked, gait);
       sync(); pose(dt);
+      if (lockCenter && hero) {
+        target.set(heroPos.x, heroPos.y + heroHeight * 0.52, heroPos.z);
+        if (target.distanceTo(shadowAt) > 2.5) { shadowAt.copy(target); fitShadow(lights, shadowAt); }
+        return;
+      }
       if (!moved || looking) return;
       camFollow(dt); updateAssist(dt);
       if (target.distanceTo(shadowAt) > 2) { shadowAt.copy(target); fitShadow(lights, shadowAt); } // keep the shadow map on the view
@@ -885,7 +932,12 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
         // starts on a deck stands on it when it has risen, and his first step is from there
         if (!moved) { const s = walk.surface(heroPos.x, heroPos.z); if (s) heroPos.y = s.y; sync(); }
         if (flags.WALK) walkStep(dt);
+        if (lockCenter && !looking) {
+          target.set(heroPos.x, heroPos.y + heroHeight * 0.52, heroPos.z);
+          if (target.distanceTo(shadowAt) > 2.5) { shadowAt.copy(target); fitShadow(lights, shadowAt); }
+        }
       }
+      if (lampLevel > 0.005 && target.distanceToSquared(lastLampPos) > 3.2) updateLampPool();
       if (focusBlend < 1) focusBlend = Math.min(1, focusBlend + dt / 0.6);
       for (const c of H.cues) if (!c.done && time >= c.t) { c.done = true; c.fn(time); }
       for (const fn of H.stepHooks) fn(time, dt);
@@ -897,7 +949,8 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
         view.yaw += (view.tyaw - view.yaw) * (1 - Math.exp(-dt * 8));
         view.pitch += (view.tpitch - view.pitch) * (1 - Math.exp(-dt * 8));
         view.dist += (view.tdist - view.dist) * (1 - Math.exp(-dt * 8));
-        placeCamera(view.yaw + aYaw + Math.sin(time * 0.21) * 0.35, view.pitch + aPitch + Math.sin(time * 0.17) * 0.22);
+        if (lockCenter) placeCamera(view.yaw, view.pitch);
+        else placeCamera(view.yaw + aYaw + Math.sin(time * 0.21) * 0.35, view.pitch + aPitch + Math.sin(time * 0.17) * 0.22);
       }
     }
     let focusAt = null;            // look() focuses the lens on a point; otherwise it follows the hero or target
@@ -906,7 +959,8 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
       const kd = view.dist / 66;
       if (focusAt) post.focus.copy(focusAt);
       else if (!H.cameraController) {
-        if (focus && !moved) post.focus.set(...focus);     // the overview's subject (createHarness({ focus }))
+        if (lockCenter && hero) post.focus.copy(target);
+        else if (focus && !moved) post.focus.set(...focus);     // the overview's subject (createHarness({ focus }))
         else if (hero) {
           _fg.set(hero.group.position.x, 1.6 + hero.group.position.y, hero.group.position.z);
           if (focusBlend < 1) { const e = focusBlend * focusBlend * (3 - 2 * focusBlend); post.focus.lerpVectors(focusFrom, _fg, e); } else post.focus.copy(_fg);
@@ -938,7 +992,13 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
       const L = lensFor(b.w / b.h), shape = Math.abs(L.aspect - LENS.aspect) > 1e-3;
       LENS = L; camera.aspect = L.aspect; camera.fov = L.fovY; camera.updateProjectionMatrix();
       [FO[0], FO[1]] = followFor(L);
-      if (shape) { TARGET0.copy(aimed(L)); if (!moved && !looking) { target.copy(TARGET0); placeCamera(view.yaw, view.pitch); } }
+      if (lockCenter && hero && !looking) {
+        target.set(heroPos.x, heroPos.y + heroHeight * 0.52, heroPos.z);
+        placeCamera(view.yaw, view.pitch);
+      } else if (shape) {
+        TARGET0.copy(aimed(L));
+        if (!moved && !looking) { target.copy(TARGET0); placeCamera(view.yaw, view.pitch); }
+      }
       post.setSize(b.w, b.h); post.bandScale = 1 / L.tall; post.magnify = L.mag;
       Object.assign(frame, { w: b.w, h: b.h, aspect: L.aspect, fovY: L.fovY, wide: L.wide, tall: L.tall, lat: L.lat, mag: L.mag });
       drawSafe(b);
@@ -970,7 +1030,11 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
       }
       moved = false; looking = false; view.dist = DIST0; assistOff();
       for (const fn of H.restartHooks) fn();             // seeded extras (paper-life) replay from t = 0 too
-      target.copy(TARGET0); zoneLive = false; tVel.set(0, 0, 0); keys.clear(); focusAt = null; focusBlend = 1; if (shadowAt.distanceTo(TARGET0) > 0.01) { shadowAt.copy(TARGET0); fitShadow(lights, shadowAt); }
+      if (lockCenter && hero) { target.set(heroPos.x, heroPos.y + heroHeight * 0.52, heroPos.z); placeCamera(view.yaw, view.pitch); }
+      else target.copy(TARGET0);
+      zoneLive = false; tVel.set(0, 0, 0); keys.clear(); focusAt = null; focusBlend = 1;
+      if (shadowAt.distanceTo(target) > 0.01) { shadowAt.copy(target); fitShadow(lights, shadowAt); }
+      updateLampPool();
       if (autoOpen) setOpen(true);
       if (H.cameraController) { post.focus.copy(target); H.cameraController(0, 0, camCtx); camera.updateMatrixWorld(); }
     }
@@ -1021,7 +1085,7 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
       if (stride) stride(keep[0], keep[1]);
       return [...found.values()];
     }
-    const heroClips = clips();
+    const heroClips = (flags.TEST || flags.DIAG) ? clips() : [];
     if (heroClips.length) console.warn(`papercraft: the hero's cards cut into each other (${heroClips.length}): ${heroClips.slice(0, 6).map((c) => `${c.a} / ${c.b} ${c.kind} (${c.at})`).join('; ')}. Layer them apart: references/mechanisms.md section 12`);
     const buildMs = Math.round(performance.now() - T0);
     if (buildMs > 6000 * PRINT * PRINT) {   // say where a slow build went, where any agent reading the console sees it (a big frame prints more on purpose)
@@ -1060,7 +1124,25 @@ export function createHarness({ bounds = { x0: -64, x1: 64, z0: -62, z1: 38 }, g
       /** steer(x, z): walk him that way (a direction on the page, any length; null stops) through the same
        *  acceleration, turning and blockers as the keys: capture.py's route= clips steer him along waypoints. */
       steer: (x, z) => { steering = x == null || (!x && !z) ? null : [x / Math.hypot(x, z), z / Math.hypot(x, z)]; },
-      place: (x, z) => { if (!hero) return null; const s = walk.surface(x, z); if (!s) return null; heroPos.set(x, s.y, z); sync(); moved = true; follow(true); focusBlend = 1; assistOff(); updateAssist(0, true); shadowAt.copy(target); fitShadow(lights, shadowAt); return s.y; },
+      place: (x, z) => {
+        if (!hero) return null;
+        const s = walk.surface(x, z);
+        if (!s) return null;
+        heroPos.set(x, s.y, z); sync(); moved = true; focusBlend = 1; assistOff();
+        if (lockCenter) {
+          target.set(heroPos.x, heroPos.y + heroHeight * 0.52, heroPos.z);
+          placeCamera(view.yaw, view.pitch);
+        } else {
+          follow(true); updateAssist(0, true);
+        }
+        shadowAt.copy(target); fitShadow(lights, shadowAt); updateLampPool();
+        return s.y;
+      },
+      heroScreenPos: () => {
+        if (!hero) return null;
+        _v.set(heroPos.x, heroPos.y + heroHeight * 0.52, heroPos.z).project(camera);
+        return { x: +_v.x.toFixed(4), y: +_v.y.toFixed(4), z: +_v.z.toFixed(4) };
+      },
       walkPath, walkMap, look, spots, buildMs, frame, clips, hasHero: !!hero, ready: true, // ready: the build is synchronous; frame: the output frame and its lens; clips(): the hero's cards that cut into each other
       /** Can the lens see him? rays (of 3: thigh, chest, hat) a large piece blocks from the plain view and from the
        *  sight assist's current one, and the assist's offsets (deg). Walk a route with place() and read it. */

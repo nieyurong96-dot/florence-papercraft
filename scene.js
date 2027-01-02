@@ -9,14 +9,14 @@
 import * as P2 from 'papercraft/lib/paperkit-2d.js';
 import { createLife } from 'papercraft/lib/paper-life.js';
 import { CanonViolinGuitarPlayer, FlorenceAmbience } from './florence-audio.js?v=53';
-import { createHarness, MOODS } from './harness.js?v=17';
+import { createHarness, MOODS } from './harness.js?v=19';
 import {
   PAL, CHARACTER_ROSTER, createMaterialPool, buildOrigamiHouse, createTreeLibrary, createStreetLampLibrary,
   buildCharacterDoll, buildPonteVecchio, buildPalazzoVecchio,
   buildLoggiaDeiLanzi, buildNeptuneFountain, buildCosimoStatue, buildStreetSign,
   buildRiversideCafe, buildRiversideParapet, buildArnoBoat, buildTrattoriaStorefront, buildNpcDoll,
   addSnowCap,
-} from './florence-kit.js?v=51';
+} from './florence-kit.js?v=52';
 
 if (new URLSearchParams(location.search).has('shot')) document.body.classList.add('shot-mode');
 const DATA = await fetch('./data/florence-scene.json?v=10').then((r) => r.json());
@@ -94,21 +94,24 @@ const FLORENCE_MOODS = {
   },
 };
 
+const isMobile = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) <= 720;
 const H = createHarness({
   bounds: { x0: -120, x1: 120, z0: -120, z1: 120 },
   ground: PAL.groundLight,
   stock: PAL.page,
   heroHeight: 2.35,
   walk: { step: 0.75, radius: 0.25 },
-  view: { yaw: -165, pitch: 34, dist: 44, fov: 27, target: [SIGNORIA_SPOT[0], 1.5, SIGNORIA_SPOT[1]], follow: [0, 0] },
+  lockCenter: true,
+  mobile: isMobile,
+  view: { yaw: -165, pitch: 34, dist: isMobile ? 48 : 44, fov: 27, closer: 1.22, target: [SIGNORIA_SPOT[0], 1.22, SIGNORIA_SPOT[1]], follow: [0, 0] },
   walkArea: { x0: -102, x1: 102, z0: -102, z1: 102 },
   subject: SIGNORIA_SPOT,
-  focus: [SIGNORIA_SPOT[0], 1.8, SIGNORIA_SPOT[1]],
+  focus: [SIGNORIA_SPOT[0], 1.22, SIGNORIA_SPOT[1]],
   light: {
     key: '#ffe2be', keyIntensity: 3.1, keyDir: [-0.76, 0.96, 0.54],
     fill: '#efe0ca', fillIntensity: 0.95,
     sky: '#fff3e0', ground: '#baa280', leak: PAL.leak,
-    shadowExtent: 64, distance: 120, mapSize: 4096,
+    shadowExtent: isMobile ? 40 : 46, distance: 105, mapSize: isMobile ? 1536 : 2048,
   },
   lens: {
     haze: '#e0d2b8', hazeStart: 44, hazeEnd: 112, hazeAmount: 0.22,
@@ -346,7 +349,7 @@ H.printGround(({ g, ppu, X, Z, rnd: grnd, washes, torn, water }) => {
   g.strokeStyle = P2.rgba(PAL.ink, 0.34);
   g.lineWidth = 0.08 * ppu;
   g.stroke();
-}, { ppu: 15, seed: 31 });
+}, { ppu: isMobile ? 10 : 14, seed: 31 });
 
 // ---- 1b. Flowing Sunlit-Gold Arno River Layer (receives real shadows, fades in cleanly in Sunset mood) -
 let arnoGoldMat = null;
@@ -430,6 +433,7 @@ if (DATA.water && DATA.water[0] && DATA.water[0][0]) {
 
 // ---- 1c. Northern Heavy Snowfall System (Snow Ground Blanket w/ Arno Cutout + 1,600 Falling Snowflakes!)
 let snowGroundMat = null;
+let snowGroundMesh = null;
 let snowPoints = null;
 let snowPointsMat = null;
 let snowVel = null;
@@ -469,7 +473,7 @@ let snowVel = null;
     transparent: true, opacity: 0, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
   });
-  const snowGroundMesh = new H.THREE.Mesh(sGeo, snowGroundMat);
+  snowGroundMesh = new H.THREE.Mesh(sGeo, snowGroundMat);
   snowGroundMesh.position.y = 0.015;
   snowGroundMesh.receiveShadow = true;
   snowGroundMesh.visible = false;
@@ -487,7 +491,7 @@ let snowVel = null;
   fg.fillStyle = fgr; fg.fillRect(0, 0, 32, 32);
   const flakeTex = new H.THREE.CanvasTexture(fc);
 
-  const N_FLAKES = 1600;
+  const N_FLAKES = isMobile ? 550 : 900;
   const posArr = new Float32Array(N_FLAKES * 3);
   snowVel = new Float32Array(N_FLAKES * 3);
   for (let i = 0; i < N_FLAKES; i++) {
@@ -501,7 +505,7 @@ let snowVel = null;
   const pGeo = new H.THREE.BufferGeometry();
   pGeo.setAttribute('position', new H.THREE.BufferAttribute(posArr, 3));
   snowPointsMat = new H.THREE.PointsMaterial({
-    map: flakeTex, color: '#ffffff', size: 0.42,
+    map: flakeTex, color: '#ffffff', size: isMobile ? 0.50 : 0.46,
     transparent: true, opacity: 0, depthWrite: false, sizeAttenuation: true,
   });
   snowPoints = new H.THREE.Points(pGeo, snowPointsMat);
@@ -542,7 +546,7 @@ let snowVel = null;
     snowMounds.setMatrixAt(idx, dummy.matrix);
   });
   snowMounds.instanceMatrix.needsUpdate = true;
-  snowMounds.castShadow = true;
+  snowMounds.castShadow = false;
   snowMounds.receiveShadow = true;
   snowMounds.visible = false;
   snowMounds.userData.isSnowCap = true;
@@ -990,7 +994,7 @@ H.onStep((_, dt) => {
 if (!flags.TEST) {
   const life = createLife({ scene: H.scene, camera: H.camera, heroHeight: H.heroHeight, seed: 88, wind: [0.85, 0.52] });
   life.flock({ size: 6, height: 4.5, colors: ['#f6efe0', '#e3d6be'] });
-  life.fallers({ count: 30, cut: 'leaf', colors: ['#c88246', '#9fb07c', '#b55538'], size: [0.14, 0.2], land: 8 });
+  life.fallers({ count: isMobile ? 14 : 24, cut: 'leaf', colors: ['#c88246', '#9fb07c', '#b55538'], size: [0.14, 0.2], land: 8 });
   life.cloudShadows({ count: 3 });
   life.reset(H.target);
   H.onStep((t, dt) => life.update(dt, H.target));
@@ -1015,25 +1019,28 @@ const head = { x: 0.85, z: 0.5 };
 let hasMovedOnce = true;
 let firstReveal = false;
 
+let lastSpotText = '';
 function updateSpotLabel(hx, hz) {
   const el = document.getElementById('spotLabel');
   if (!el) return;
+  let txt;
   if (hx > 14 && hx < 62 && hz < -10 && hz > -60) {
-    el.textContent = '领主广场 (Piazza della Signoria) · 旧宫、佣兵凉廊与海神喷泉';
+    txt = '领主广场 (Piazza della Signoria) · 旧宫、佣兵凉廊与海神喷泉';
   } else if (hx > 18 && hx < 46 && hz >= -10 && hz < 36) {
-    el.textContent = '乌菲兹广场 (Piazzale degli Uffizi) · 美术馆长廊';
+    txt = '乌菲兹广场 (Piazzale degli Uffizi) · 美术馆长廊';
   } else if (onPonteVecchioCorridor(hx, hz, 0, 3.2)) {
     const distMid = Math.hypot(hx - PV_CENTER[0], hz - PV_CENTER[1]);
-    el.textContent = distMid < 7
+    txt = distMid < 7
       ? '老桥中央观景拱廊 (Ponte Vecchio) · 切利尼半身像'
       : '正在跨过老桥 (Ponte Vecchio) · 金匠铺与瓦萨里走廊';
   } else if (Math.hypot(hx - (-69.23), hz - 5.98) < 13) {
-    el.textContent = '阿奇亚奥里滨河路 (Lungarno degli Acciaiuoli) · 阿诺河畔露天咖啡厅';
+    txt = '阿奇亚奥里滨河路 (Lungarno degli Acciaiuoli) · 阿诺河畔露天咖啡厅';
   } else if (hz < 22 && hx < 14) {
-    el.textContent = '波尔圣玛丽亚街 / 瓦凯雷恰街 · 通往领主广场';
+    txt = '波尔圣玛丽亚街 / 瓦凯雷恰街 · 通往领主广场';
   } else {
-    el.textContent = '奥尔特拉诺南岸 · 按方向键行走，前方建筑将从纸面翻起';
+    txt = '奥尔特拉诺南岸 · 按方向键行走，前方建筑将从纸面翻起';
   }
+  if (txt !== lastSpotText) { lastSpotText = txt; el.textContent = txt; }
 }
 
 function stepReveal(time, dt) {
@@ -1658,8 +1665,13 @@ const playChime = (notes) => {
   if (audioStarted && !bgmMuted && bgmVol > 0) canonPlayer.chime(notes, { vel: 0.08, step: 0.06 });
 };
 
+for (const panel of [audioPanelEl, ctrlDockEl, charPickerEl]) {
+  panel?.addEventListener('pointerdown', (e) => e.stopPropagation());
+}
+
 if (btnGoBridge) btnGoBridge.addEventListener('click', () => {
   teleportTo(HERO_START[0], HERO_START[1], pvDir);
+  hasMovedOnce = true;
   playChime([60, 64, 67, 72]);
 });
 if (btnGoCafe) btnGoCafe.addEventListener('click', () => {
@@ -1700,20 +1712,21 @@ const startIntroAuto = () => {
 const stopIntroAuto = () => {
   if (introTimer) { clearInterval(introTimer); introTimer = null; }
 };
-const closeIntro = (withAudio) => {
+const closeIntro = (mode) => {
   if (!introOverlay) return;
   introOverlay.classList.add('hidden');
   stopIntroAuto();
-  if (withAudio) {
+  if (mode === 'start' || mode === true) {
     ensureAudioStarted();
     bgmMuted = false;
     sfxMuted = false;
     applyAudioState();
     canonPlayer.chime([62, 66, 69, 74], { vel: 0.08, step: 0.065 });
-  } else {
+  } else if (mode === 'mute' || mode === false) {
     audioStarted = false;
     applyAudioState();
   }
+  // mode === 'dismiss' closes the modal WITHOUT changing current audio state!
 };
 const openIntro = () => {
   if (!introOverlay) return;
@@ -1727,9 +1740,9 @@ introDots.forEach((d) => {
     startIntroAuto();
   });
 });
-if (introStartBtn) introStartBtn.addEventListener('click', () => closeIntro(true));
-if (introMuteBtn) introMuteBtn.addEventListener('click', () => closeIntro(false));
-if (introCloseBtn) introCloseBtn.addEventListener('click', () => closeIntro(false));
+if (introStartBtn) introStartBtn.addEventListener('click', () => closeIntro('start'));
+if (introMuteBtn) introMuteBtn.addEventListener('click', () => closeIntro('mute'));
+if (introCloseBtn) introCloseBtn.addEventListener('click', () => closeIntro('dismiss'));
 if (btnHelp) btnHelp.addEventListener('click', openIntro);
 if (new URLSearchParams(location.search).has('shot')) {
   introOverlay?.classList.add('hidden');
@@ -1766,14 +1779,19 @@ const snowFrostEl = document.getElementById('snowFrost');
 const moodSunsetAmt = (m) => (m === 'sunset' ? 1 : 0);
 const moodSnowAmt = (m) => (m === 'snow' ? 1 : 0);
 let snowCapsActive = false;
+let snowCapMeshes = null;
 const setSnowCapsVisible = (on) => {
   if (snowCapsActive === on) return;
   snowCapsActive = on;
   pool.setSnow?.(on);
   window.__florenceTrees?.setSnow?.(on);
-  H.scene.traverse((obj) => {
-    if (obj.userData && obj.userData.isSnowCap) obj.visible = on;
-  });
+  if (!snowCapMeshes) {
+    snowCapMeshes = [];
+    H.scene.traverse((obj) => {
+      if (obj.userData && obj.userData.isSnowCap) snowCapMeshes.push(obj);
+    });
+  }
+  for (const obj of snowCapMeshes) obj.visible = on;
 };
 const applyMoodFX = (sunsetAmt, snowAmt) => {
   if (arnoGoldMat) {
@@ -1782,9 +1800,10 @@ const applyMoodFX = (sunsetAmt, snowAmt) => {
   }
   if (sunsetGlowEl) sunsetGlowEl.style.opacity = String((sunsetAmt * 0.68).toFixed(3));
   if (snowGroundMat) {
-    snowGroundMat.opacity = 0.90 * snowAmt;
+    snowGroundMat.opacity = 0.80 * snowAmt;
     snowGroundMat.visible = snowAmt > 0.01;
   }
+  if (snowGroundMesh) snowGroundMesh.visible = snowAmt > 0.01;
   if (snowPoints && snowPointsMat) {
     snowPointsMat.opacity = 0.92 * snowAmt;
     snowPoints.visible = snowAmt > 0.01;
@@ -1815,10 +1834,12 @@ H.onStep((time, dt) => {
     const pos = snowPoints.geometry.attributes.position;
     const arr = pos.array;
     const tx = H.target.x, tz = H.target.z;
+    const swX = Math.sin(time * 0.85) * 0.38;
+    const swZ = Math.cos(time * 0.65) * 0.38;
     for (let i = 0; i < arr.length; i += 3) {
-      arr[i]     += (snowVel[i] + Math.sin(time * 0.9 + i) * 0.45) * dt;
+      arr[i]     += (snowVel[i] + swX) * dt;
       arr[i + 1] -= snowVel[i + 1] * dt;
-      arr[i + 2] += (snowVel[i + 2] + Math.cos(time * 0.7 + i) * 0.45) * dt;
+      arr[i + 2] += (snowVel[i + 2] + swZ) * dt;
       if (arr[i + 1] < 0) arr[i + 1] += 34;
       if (arr[i] - tx > 55) arr[i] -= 110; else if (arr[i] - tx < -55) arr[i] += 110;
       if (arr[i + 2] - tz > 55) arr[i + 2] -= 110; else if (arr[i + 2] - tz < -55) arr[i + 2] += 110;

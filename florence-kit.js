@@ -241,11 +241,13 @@ export function paintTuscanWall({
 }
 
 export const SNOW_MAT = new THREE.MeshLambertMaterial({ color: '#f4f8fd' });
+const UNIT_SNOW_BOX = new THREE.BoxGeometry(1, 1, 1);
 export function addSnowCap(parent, w, h, d, x = 0, y = 0, z = 0, { rx = 0, ry = 0, rz = 0 } = {}) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), SNOW_MAT);
+  const m = new THREE.Mesh(UNIT_SNOW_BOX, SNOW_MAT);
+  m.scale.set(w, h, d);
   m.position.set(x, y, z);
   m.rotation.set(rx, ry, rz);
-  m.castShadow = true;
+  m.castShadow = false;
   m.receiveShadow = true;
   m.visible = false;
   m.userData.isSnowCap = true;

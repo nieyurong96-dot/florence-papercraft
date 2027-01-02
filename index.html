@@ -22,10 +22,12 @@
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
-    margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none;
+    margin: 0; height: 100%; height: 100dvh; overflow: hidden; overscroll-behavior: none;
     background: #dfd3ba; font-family: "Iowan Old Style", Georgia, "Songti SC", serif;
     -webkit-user-select: none; user-select: none;
   }
+  .pill-btn, .btn, .char-item, .audio-mute-btn, .audio-all-btn { touch-action: manipulation; }
+  .audio-slider { touch-action: pan-x; }
   canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
   canvas:active { cursor: grabbing; }
 
@@ -485,9 +487,21 @@
       right: calc(10px + var(--safe-right)); top: calc(70px + var(--safe-top));
       gap: 6px;
     }
-    .ctrl-dock { width: 164px; padding: 7px 7px 8px; }
+    .ctrl-dock {
+      width: 164px; padding: 7px 7px 8px;
+      max-height: calc(100dvh - 150px); overflow-y: auto; -webkit-overflow-scrolling: touch;
+    }
     .ctrl-dock:not(.expanded) { display: none; }
-    .audio-dock { width: 196px; padding: 8px 9px; }
+    .audio-dock {
+      width: 196px; padding: 8px 9px;
+      max-height: calc(100dvh - 150px); overflow-y: auto; -webkit-overflow-scrolling: touch;
+    }
+    .pill-btn { height: 32px; min-width: 32px; }
+    .pill-btn.icon-only { width: 32px; }
+    .audio-mute-btn { width: 26px; height: 26px; }
+    .audio-slider::-webkit-slider-thumb { width: 18px; height: 18px; }
+    .audio-slider::-moz-range-thumb { width: 18px; height: 18px; }
+    .intro-card { max-height: calc(100dvh - 28px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
     .btn { padding: 5px 4px; font-size: 10.5px; border-radius: 7px; }
 
     .char-dock { width: 46px; padding: 6px 5px; }
@@ -508,6 +522,41 @@
       font-size: 10.5px; padding: 5px 11px; max-width: 92vw;
       bottom: calc(10px + var(--safe-bottom)); overflow: hidden; text-overflow: ellipsis;
     }
+  }
+
+  /* Mobile landscape layout */
+  @media (max-height: 500px) {
+    .left-stack {
+      left: calc(10px + var(--safe-left)); top: calc(8px + var(--safe-top));
+      gap: 5px;
+    }
+    .badge { padding: 4px 8px; max-width: 210px; }
+    .badge h1 { font-size: 12px; }
+    .badge p { font-size: 9.5px; max-width: 190px; }
+    .char-dock {
+      width: 42px; padding: 4px;
+      max-height: calc(100dvh - 70px); overflow-y: auto; -webkit-overflow-scrolling: touch;
+    }
+    .char-dock:not(.expanded) .char-dock-title,
+    .char-dock:not(.expanded) .char-meta { display: none; }
+    .char-dock:not(.expanded) .char-dock-head { justify-content: center; padding-bottom: 2px; }
+    .char-dock:not(.expanded) .char-item { padding: 3px; justify-content: center; }
+    .char-dock.expanded { width: 132px; padding: 6px; }
+    .right-stack {
+      right: calc(10px + var(--safe-right)); top: calc(10px + var(--safe-top));
+      gap: 5px;
+    }
+    .ctrl-dock, .audio-dock {
+      max-height: calc(100dvh - 58px); overflow-y: auto; -webkit-overflow-scrolling: touch;
+    }
+    .intro-card { max-height: calc(100dvh - 20px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+    .joy-wrap {
+      left: calc(14px + var(--safe-left)); bottom: calc(28px + var(--safe-bottom));
+      width: 92px; height: 92px;
+    }
+    .joy-base { width: 84px; height: 84px; }
+    .joy-knob { width: 38px; height: 38px; }
+    .hint { font-size: 9.5px; padding: 4px 10px; bottom: 6px; }
   }
 </style>
 <script type="importmap">
@@ -680,6 +729,6 @@
 </div>
 
 <div class="hint" id="hint">方向键 (↑↓←→) 沿街道行走（转身转向，不穿建筑）· WASD 360°旋转视角与俯仰 · 滚轮缩放</div>
-<script type="module" src="./scene.js?v=54"></script>
+<script type="module" src="./scene.js?v=56"></script>
 </body>
 </html>
