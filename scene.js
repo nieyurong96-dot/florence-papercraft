@@ -100,7 +100,7 @@ const H = createHarness({
   stock: PAL.page,
   heroHeight: 2.35,
   walk: { step: 0.75, radius: 0.25 },
-  view: { yaw: -32, pitch: 40, dist: 48, fov: 27, target: [SIGNORIA_SPOT[0], 1.5, SIGNORIA_SPOT[1]], follow: [0, 0] },
+  view: { yaw: -165, pitch: 34, dist: 44, fov: 27, target: [SIGNORIA_SPOT[0], 1.5, SIGNORIA_SPOT[1]], follow: [0, 0] },
   walkArea: { x0: -102, x1: 102, z0: -102, z1: 102 },
   subject: SIGNORIA_SPOT,
   focus: [SIGNORIA_SPOT[0], 1.8, SIGNORIA_SPOT[1]],
@@ -963,7 +963,7 @@ selectCharacter(savedChar || 'traveler', { bounce: false });
 
 const hero = H.popup(null, null, {
   node: heroContainer, height: 2.35, x: SIGNORIA_SPOT[0], z: SIGNORIA_SPOT[1],
-  yaw: 0.72, sway: 0.14, scale: 0.82,
+  yaw: -2.88, sway: 0.14, scale: 0.82,
 });
 H.setHero(hero, {
   stride: (w, g) => activeDoll?.userData.stride?.(w, g),
